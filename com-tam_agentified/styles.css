@@ -1,0 +1,861 @@
+:root {
+  --charcoal: #2b2118;
+  --ember: #9a3412;
+  --ember-dark: #7c2d12;
+  --scallion: #3f6b2f;
+  --rice: #fffaf0;
+  --paper: #ffffff;
+  --line: #eadfcd;
+  --muted: #6b5b4b;
+  --radius: 14px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  color: var(--charcoal);
+  background: var(--rice);
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: var(--ember);
+}
+
+header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.85rem clamp(1rem, 4vw, 3rem);
+  background: var(--charcoal);
+}
+
+.brand {
+  color: #fff;
+  font-weight: 800;
+  font-size: 1.25rem;
+  text-decoration: none;
+}
+
+.brand span {
+  color: #fdba74;
+}
+
+nav {
+  display: flex;
+  gap: 1.1rem;
+  flex-wrap: wrap;
+}
+
+nav a {
+  color: #fde7cf;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+nav a:hover,
+nav a:focus-visible {
+  text-decoration: underline;
+}
+
+main {
+  max-width: 1150px;
+  margin: 0 auto;
+  padding: 0 clamp(1rem, 4vw, 2rem) 3rem;
+}
+
+.intro {
+  padding: 2.5rem 0 1.5rem;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--ember);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.8rem;
+}
+
+h1 {
+  margin: 0.4rem 0 0.8rem;
+  font-size: clamp(1.9rem, 4.5vw, 3rem);
+  line-height: 1.1;
+}
+
+h2 {
+  margin-top: 0;
+}
+
+.demo-note,
+.note,
+small {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.demo-note {
+  display: inline-block;
+  padding: 0.4rem 0.7rem;
+  border-radius: 8px;
+  background: #fff1dd;
+}
+
+.ordering-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .ordering-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.person-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.8rem;
+  align-items: center;
+  margin: 1rem 0 0.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--ember);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.person-picker input {
+  flex: 1 1 160px;
+}
+
+.menu-section-title {
+  margin: 1.5rem 0 0.75rem;
+  font-size: 1.1rem;
+  color: var(--ember-dark);
+}
+
+.menu-items {
+  display: block;
+}
+
+.menu-item {
+  margin-bottom: 0.85rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.item-heading {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.item-heading h4 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.item-english {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.menu-item > p {
+  margin: 0.5rem 0;
+}
+
+.item-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.tag {
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: #eef5e8;
+  color: var(--scallion);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.tag-spicy {
+  background: #fde4dc;
+  color: #b42318;
+}
+
+.item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.6rem;
+}
+
+.allergens {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+  border-radius: 10px;
+  padding: 0.5rem 0.95rem;
+  background: var(--ember);
+  color: #fff;
+  font-weight: 700;
+}
+
+button:hover:not(:disabled) {
+  background: var(--ember-dark);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #fdba74;
+  outline-offset: 2px;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  font: inherit;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #cdbfa9;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.cart {
+  position: sticky;
+  top: 4.5rem;
+  padding: 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+@media (max-width: 860px) {
+  .cart {
+    position: static;
+  }
+}
+
+.cart-items,
+.cart-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cart-person {
+  margin-bottom: 0.85rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.cart-person-title {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 0.3rem;
+  color: var(--ember-dark);
+}
+
+.cart-lines li {
+  margin: 0.3rem 0 0.5rem;
+}
+
+.cart-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.quantity-controls {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  margin-top: 0.25rem;
+}
+
+.quantity-controls button {
+  padding: 0.15rem 0.6rem;
+  background: #f4e6d4;
+  color: var(--charcoal);
+}
+
+.quantity-controls button:hover {
+  background: #ead3b8;
+}
+
+.quantity {
+  min-width: 1.5rem;
+  text-align: center;
+}
+
+.total {
+  display: flex;
+  justify-content: space-between;
+  font-size: 1.05rem;
+}
+
+#checkout-form {
+  display: grid;
+  gap: 0.35rem;
+}
+
+#checkout-form label {
+  margin-top: 0.45rem;
+  font-weight: 600;
+}
+
+#delivery-fields {
+  display: grid;
+  gap: 0.35rem;
+}
+
+#delivery-fields[hidden] {
+  display: none;
+}
+
+#place-order {
+  margin-top: 0.8rem;
+  padding: 0.75rem;
+}
+
+.confirmation,
+.visit {
+  margin-top: 2rem;
+  padding: 1.3rem 1.5rem;
+  border-radius: var(--radius);
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.confirmation {
+  border-color: var(--scallion);
+  background: #f4f9f0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+footer {
+  padding: 1.5rem;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* Variables the assistant styles below use, in this site's palette. */
+:root {
+  --ink: #2b2118;
+  --ink-soft: #4a3b2e;
+  --surface: #ffffff;
+  --paper-deep: #f4e6d4;
+  --line-strong: #cdbfa9;
+  --brand: #9a3412;
+  --brand-dark: #7c2d12;
+  --brand-soft: #fff1dd;
+  --ok: #3f6b2f;
+  --ok-ink: #2f5223;
+  --warn-line: #e3b25b;
+  --warn-bg: #fff8e6;
+  --error: #b42318;
+  --focus: #fdba74;
+  --text: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --display: var(--text);
+  --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  --shadow: 0 2px 10px rgba(43, 33, 24, .08);
+  --shadow-lift: 0 18px 50px rgba(43, 33, 24, .22);
+}
+/* Assistant layout, from the agentify-website skill, in the site's colors. The chat
+   has no box: it grows with the page, and its message box sticks to the bottom of the
+   screen while the chat is in view. chat-follow.js scrolls to each new message. */
+.assistant { margin-top: 64px; }
+.assistant-note { color: var(--muted); font-size: .92rem; }
+#assistant-status {
+  display: inline-block;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  font-size: .9rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+/* The runtime reads these variables for its chat, settings and agent panels.
+   White text sits on --ns-primary (the Send and settings buttons) and on --ns-accent
+   (Send while a turn is steered), so both keep at least 4.5:1 contrast with white.
+   The visitor's messages use the ink. */
+#agent-app {
+  --ns-font: var(--text);
+  --ns-bg: var(--paper);
+  --ns-fg: var(--ink);
+  --ns-primary: var(--brand);
+  --ns-accent: var(--brand-dark);
+  --ns-border: var(--line);
+  --ns-panelbg: var(--surface);
+  --ns-msgbg: var(--surface);
+  --ns-muted: var(--muted);
+  --ns-user-bg: var(--ink);
+  --ns-user-fg: #fff;
+  --ns-radius: 18px;
+  margin-top: 24px;
+}
+
+/* Header: the site's mark, the assistant's name and the model badge, as pills. */
+#agent-app .ns-header { flex-wrap: wrap; gap: 10px; padding: 0 0 14px; border-bottom: 1px solid var(--line); }
+#agent-app .ns-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--display);
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+#agent-app .ns-title::before {
+  content: "";
+  flex: none;
+  width: 30px;
+  height: 30px;
+  background: url("favicon.svg") center / contain no-repeat;
+}
+#agent-app .ns-llmbadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+  background: var(--surface);
+}
+#agent-app .ns-llmbadge::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+#agent-app .ns-llmbadge.real::before { background: var(--ok); }
+#agent-app .ns-llmbadge.pending::before { background: var(--warn-line); }
+#agent-app .ns-llmbadge.error { color: var(--error); border-color: #efc7c1; background: #fdf1ef; }
+#agent-app .ns-llmbadge.error::before { background: var(--error); }
+#agent-app .ns-llmbadge.mock { color: #7a4d06; border-color: var(--warn-line); background: var(--warn-bg); }
+#agent-app .ns-llmbadge.mock::before { background: #d39a2c; }
+#agent-app .ns-devtoggle {
+  padding: 5px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+#agent-app .ns-devtoggle.on { color: #fff; border-color: var(--ink); background: var(--ink); }
+/* A site's button:hover background also reaches the runtime's plain buttons, behind
+   their dark text. Give them a light hover of their own. */
+#agent-app .ns-devtoggle:not(.on):hover { background: var(--paper-deep); }
+#agent-app .ns-modal-close:hover { background: transparent; }
+#agent-app .ns-breadcrumb { font-family: var(--mono); }
+
+/* Tools row: the agents as small pills, and the settings behind a pill of their own.
+   The settings take the whole row when open. */
+.assistant-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 14px;
+}
+.assistant-tools > [data-ns-slot="agents"] { flex: 1 1 320px; }
+#agent-app[data-dev="true"] .assistant-tools > [data-ns-slot="agents"] { flex-basis: 100%; }
+/* Hide the settings pill until the runtime fills it, so a failed load leaves no
+   empty control. */
+#agent-app:not(.ns-composed-app) .assistant-settings { display: none; }
+#agent-app .assistant-settings { flex: none; margin-left: auto; }
+#agent-app .assistant-settings[open] { flex-basis: 100%; }
+#agent-app .assistant-settings > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  margin-left: auto;
+  padding: 6px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  background: var(--surface);
+  list-style: none;
+  cursor: pointer;
+}
+#agent-app .assistant-settings > summary::-webkit-details-marker { display: none; }
+#agent-app .assistant-settings > summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-top: -3px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+#agent-app .assistant-settings[open] > summary { color: #fff; border-color: var(--ink); background: var(--ink); }
+#agent-app .assistant-settings[open] > summary::after { margin-top: 3px; transform: rotate(-135deg); }
+#agent-app .assistant-settings > summary:hover { border-color: var(--muted); }
+#agent-app .assistant-settings [data-ns-slot="settings"] {
+  margin-top: 10px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+/* Agents working for you, as one row of pills. */
+#agent-app .ns-agents {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+#agent-app .ns-agents h3 { font-size: 11px; font-weight: 800; letter-spacing: .12em; color: var(--muted); }
+#agent-app #ns-anodes { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+#agent-app .ns-anode { gap: 8px; min-width: 0; padding: 5px 12px 5px 9px; border-color: var(--line); border-radius: 999px; background: var(--surface); }
+#agent-app .ns-anode:hover { border-color: var(--line-strong); box-shadow: var(--shadow); }
+#agent-app .ns-anode.active { border-color: var(--brand); }
+#agent-app .ns-anode .ns-aicon { font-size: 15px; }
+#agent-app .ns-anode .ns-ameta { display: flex; align-items: baseline; gap: 6px; }
+#agent-app .ns-anode .ns-aname { max-width: 240px; font-weight: 800; }
+#agent-app .ns-anode .ns-arole { white-space: nowrap; }
+#agent-app .ns-anode.done .ns-adot { background: var(--ok); }
+
+/* The chat: no box and no fixed height. It grows with its messages. */
+#agent-app.ns-composed-app [data-ns-slot="chat"] { height: auto; }
+#agent-app .ns-chat {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+#agent-app .ns-action-status { border-bottom: 0; color: var(--muted); }
+#agent-app .ns-action-status summary { font-weight: 700; cursor: pointer; }
+/* The left padding makes room for the assistant's mark beside its replies. */
+#agent-app .ns-msgs { flex: none; gap: 18px; padding: 16px 0 8px 44px; overflow: visible; }
+/* Long links in a reply would run out of the bubble on a phone. "anywhere" would also
+   let the consent card's buttons shrink and split their labels. */
+#agent-app .ns-msg { overflow-wrap: break-word; font-size: 16px; line-height: 1.6; }
+/* The assistant's replies sit on the page, beside its mark, without a bubble. */
+#agent-app .ns-msg.bot {
+  position: relative;
+  padding: 3px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+#agent-app .ns-msg.user { padding: 11px 16px; border-radius: 18px 18px 6px 18px; }
+#agent-app .ns-msg.bot:not(.ns-turn-status, .ns-consent, .ns-linker)::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: -44px;
+  width: 30px;
+  height: 30px;
+  background: url("favicon.svg") center / contain no-repeat;
+}
+#agent-app .ns-msg.ns-turn-status { padding: 2px 0; font-weight: 700; }
+/* While a consent card waits, the status line above it already says "Contacting", though
+   nothing has been sent. Hide it until the visitor answers. */
+#agent-app .ns-msgs:has(.ns-consent-actions) > .ns-turn-status { display: none; }
+
+/* The message box is a pill with its buttons inside, and it sticks to the bottom of
+   the screen. The fade above it lets messages pass softly behind it. */
+#agent-app .ns-inputbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  isolation: isolate;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 6px 20px 22px;
+  border: 0;
+  background: linear-gradient(to top, var(--paper) 72%, transparent);
+}
+/* The pill is drawn behind the input and buttons, inside the fade. */
+#agent-app .ns-inputbar::before {
+  content: "";
+  position: absolute;
+  inset: 18px 0 14px;
+  z-index: -1;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transition: border-color .15s, box-shadow .15s;
+}
+#agent-app .ns-inputbar:focus-within::before { border-color: var(--brand); }
+/* The pill shows the keyboard focus, as the input itself has no border. */
+#agent-app .ns-inputbar:has(.ns-input:focus-visible)::before { outline: 3px solid var(--focus); outline-offset: 2px; }
+#agent-app .ns-inputbar[data-turn-active="true"]::before {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent), var(--shadow);
+}
+#agent-app .ns-inputbar .ns-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+  font-size: 16px;
+  background: transparent;
+  box-shadow: none;
+}
+#agent-app .ns-inputbar .ns-input:focus-visible { outline: none; }
+#agent-app .ns-inputbar button { flex: none; padding: 11px 20px; border-radius: 999px; font-weight: 800; }
+#agent-app .ns-send:hover:not(:disabled) { background: var(--brand-dark); }
+/* The runtime styles New chat inline, so only !important can restyle it. */
+#agent-app #ns-newchat {
+  color: var(--ink-soft) !important;
+  border: 1.5px solid var(--line) !important;
+  background: var(--surface) !important;
+}
+#agent-app #ns-newchat:hover { background: var(--paper-deep) !important; }
+
+/* Chat forms and choices */
+#agent-app .ns-widget { padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+/* A widget with its own color keeps a bar of that color along its top. */
+#agent-app .ns-widget[style*="--w"] { border-top: 3px solid var(--w); }
+#agent-app .ns-w-head { font-family: var(--display); font-size: 1.1rem; font-weight: 600; }
+/* Chat forms label radio groups with a legend, so site legend fonts would reach them. */
+#agent-app .ns-w-label { font-family: inherit; font-weight: 700; }
+/* Site label rules add margins to chat form fields and make their options bold. */
+#agent-app .ns-widget label { margin: 0; }
+#agent-app .ns-w-radio label,
+#agent-app .ns-w-multi label,
+#agent-app .ns-w-toggle { font-weight: 500; }
+/* The runtime sizes radio and multi-choice options but not the checkbox label. */
+#agent-app .ns-w-toggle { font-size: 13px; }
+#agent-app .ns-w-row :is(input[type="text"], input[type="number"], input[type="date"], input[type="time"], select, textarea) {
+  padding: 10px 12px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 12px;
+  font-size: 15px;
+}
+#agent-app .ns-w-row select { padding-right: 38px; }
+#agent-app .ns-w-btn { padding: 10px 18px; border-radius: 999px; font-weight: 800; }
+#agent-app .ns-w-btn.ghost { color: var(--ink); border: 1.5px solid var(--line-strong); background: var(--surface); }
+/* Chat choices are buttons with a light background. A site's button color can hide their
+   titles. */
+#agent-app .ns-w-choice {
+  padding: 12px 14px;
+  color: var(--ns-fg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+#agent-app .ns-w-choice:hover:not(:disabled) { background: var(--surface); box-shadow: var(--shadow); }
+#agent-app .ns-w-choice:disabled:hover { background: var(--surface); }
+#agent-app .ns-w-field { border-bottom: 1px solid var(--line); }
+
+/* The partner consent card, in amber, with the safest choice as a plain outline. The
+   partner window prompt uses the same card, with Open as its main button. */
+#agent-app .ns-msg.ns-consent {
+  padding: 16px 18px;
+  border: 1.5px solid var(--warn-line);
+  border-radius: 18px;
+  background: var(--warn-bg);
+}
+#agent-app .ns-consent-title { margin-bottom: 4px; font-family: var(--display); font-size: 1.1rem; font-weight: 600; }
+#agent-app .ns-consent-sub { font-family: var(--mono); color: var(--muted); }
+#agent-app .ns-consent-req { color: var(--ink-soft); }
+/* On a phone the consent card is too narrow for its three buttons in one row, and
+   "Always allow" breaks onto two lines. Keep each label whole and wrap the row. */
+#agent-app .ns-consent-actions { flex-wrap: wrap; margin-top: 6px; }
+#agent-app .ns-consent-actions button {
+  padding: 9px 16px;
+  white-space: nowrap;
+  color: #fff;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 800;
+  background: var(--ink);
+}
+#agent-app .ns-consent-actions button:not([data-d="allow"], [data-d="open"]) {
+  color: var(--ink);
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+}
+#agent-app .ns-consent-actions button:not([data-d="allow"], [data-d="open"]):hover { background: var(--paper-deep); }
+#agent-app .ns-consent-done { font-weight: 800; color: var(--ok-ink); }
+#agent-app .ns-msg.ns-linker { padding: 16px 18px; border: 1.5px solid var(--line-strong); border-radius: 18px; background: var(--brand-soft); }
+#agent-app .ns-linker-form :is(input, button) { border-radius: 999px; }
+
+/* AI model settings, inside the drawer above */
+#agent-app .ns-settings { border-top: 0; font-size: 13.5px; }
+#agent-app .ns-settings-body { gap: 10px; padding: 0; }
+/* Site label rules add margins and bold text, and the inputs inside the labels inherit
+   the weight. */
+#agent-app .ns-settings-body label { margin: 4px 0; font-weight: 700; }
+#agent-app .ns-settings-body :is(input[type="text"], input[type="password"], input:not([type]), select) {
+  padding: 9px 12px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+#agent-app .ns-settings-body select { padding-right: 36px; }
+#agent-app .ns-settings-body button { padding: 9px 18px; border-radius: 999px; font-weight: 800; }
+#agent-app .ns-settings-body button.ghost { color: var(--ink); border: 1.5px solid var(--line-strong); background: var(--surface); }
+#agent-app .ns-key-help { padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); }
+#agent-app .ns-key-providers a { padding: 8px 12px; border-color: var(--line-strong); border-radius: 12px; }
+#agent-app .ns-key-providers a:hover { border-color: var(--brand); }
+#agent-app .ns-hint.warn { color: #8a4b08; }
+#agent-app .ns-settings-advanced { border-color: var(--line); }
+
+/* Developer view: the agent graph beside the run log, in dark ink like a terminal. */
+#agent-app[data-dev="true"] .ns-dev {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 12px;
+}
+#agent-app .ns-graph { border-color: var(--line); border-radius: 18px; background: var(--surface); }
+#agent-app .ns-log { max-height: 420px; padding: 14px; border: 0; border-radius: 18px; color: #e9ddcd; background: var(--ink); }
+#agent-app .ns-log h3 { color: #b8a48c; }
+#agent-app .ns-toolbar { flex-wrap: wrap; row-gap: 6px; }
+#agent-app .ns-pill { color: #e9ddcd; background: var(--ink-soft); white-space: nowrap; }
+#agent-app #ns-export {
+  padding: 5px 12px;
+  white-space: nowrap;
+  color: #e9ddcd;
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  background: transparent;
+}
+#agent-app #ns-export:hover { background: var(--ink-soft); }
+#agent-app .ns-row { color: #fbf6ef; border-radius: 8px; background: rgba(255, 255, 255, .05); }
+#agent-app .ns-row .ns-tag { color: #ef8c68; }
+#agent-app .ns-row .ns-meta { color: #b8a48c; }
+#agent-app .ns-row pre { color: #e9ddcd; border-color: var(--ink-soft); background: #1d1713; }
+#agent-app .ns-row:is(.k-error, .status-error) { background: rgba(239, 68, 68, .18); }
+#agent-app .ns-modal { background: rgba(42, 33, 28, .55); }
+#agent-app .ns-modal-card { padding: 24px; border-radius: 22px; box-shadow: var(--shadow-lift); }
+#agent-app .ns-modal-card h4 { font-family: var(--display); font-size: 1.25rem; font-weight: 600; }
+
+/* Site-wide form rules often stretch the runtime's own controls. Undo them here. */
+#agent-app input[type="checkbox"],
+#agent-app input[type="radio"] { width: auto; }
+/* The runtime spaces its buttons with gap. A site's button margin pushes Send below the input. */
+#agent-app button { margin: 0; }
+
+/* site.js and the runtime add their confirmation dialogs to <body>, outside #agent-app. */
+body > dialog {
+  width: calc(100% - 32px);
+  max-width: 540px;
+  max-height: 85vh;
+  overflow: auto;
+  padding: 26px;
+  color: var(--ink);
+  border: 0;
+  border-radius: 24px;
+  background: var(--surface);
+  font: 500 16px / 1.55 var(--text);
+  box-shadow: var(--shadow-lift);
+}
+body > dialog::backdrop { background: rgba(42, 33, 28, .55); }
+body > dialog h2 { margin: 0 0 8px; font: 600 1.5rem / 1.2 var(--display); }
+/* A right margin keeps wrapped buttons lined up on the left. */
+body > dialog button { margin: 18px 8px 0 0; }
+/* The confirming button is dark ink and the other is a plain outline, so the two
+   choices do not look the same. */
+body > dialog > button:first-of-type { background: var(--ink); }
+body > dialog > button:first-of-type:hover { background: #000; }
+body > dialog > button:last-of-type:not(:first-of-type) {
+  color: var(--ink);
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+body > dialog > button:last-of-type:not(:first-of-type):hover { background: var(--paper-deep); }
+body > dialog pre {
+  padding: 12px 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12.5px / 1.5 var(--mono);
+  color: var(--ink-soft);
+  border-radius: 14px;
+  background: var(--paper);
+}
+/* The runtime's own dialog sets its border, corners and font inline. */
+body > dialog:not(.assistant-review) {
+  border: 0 !important;
+  border-radius: 24px !important;
+  font: 500 16px / 1.55 var(--text) !important;
+}
+/* site.js's dialog: the details in two columns on a soft panel. */
+.assistant-review dl {
+  display: grid;
+  grid-template-columns: fit-content(40%) 1fr;
+  gap: 8px 16px;
+  margin: 16px 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--paper);
+}
+.assistant-review dt { font-weight: 700; color: var(--muted); }
+.assistant-review dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.assistant-review details { margin: 12px 0; font-size: .9rem; color: var(--muted); }
+.assistant-review summary { font-weight: 700; cursor: pointer; }
+
+@media (max-width: 760px) {
+  #agent-app .ns-msgs { padding-left: 40px; }
+  #agent-app .ns-msg.bot:not(.ns-turn-status, .ns-consent, .ns-linker)::before { left: -40px; width: 28px; height: 28px; }
+  #agent-app .ns-inputbar { gap: 6px; padding-left: 18px; }
+  #agent-app .ns-inputbar button { padding: 10px 14px; }
+  #agent-app[data-dev="true"] .ns-dev { grid-template-columns: 1fr; }
+  /* On a phone, each detail goes under its label, so a long address is not split. */
+  .assistant-review dl { grid-template-columns: 1fr; gap: 0; }
+  .assistant-review dd { margin-bottom: 8px; }
+}

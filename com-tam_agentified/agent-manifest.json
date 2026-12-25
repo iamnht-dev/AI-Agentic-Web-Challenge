@@ -1,0 +1,81 @@
+{
+  "brand": "Cơm Tấm Cô Ba Assistant",
+  "networks": [
+    {
+      "name": "com_tam_co_ba",
+      "front_man": "co_ba_assistant",
+      "hocon": "./com_tam_co_ba.network.json",
+      "description": "Ask about our broken rice plates, allergens and opening hours, build an order for you or your group, and place a demo order with the bill split by person.",
+      "tags": [
+        "agentified-website",
+        "restaurant",
+        "group-order"
+      ],
+      "sample_queries": [
+        "Which dishes are vegetarian or not spicy, and which have fish sauce?",
+        "Add a cơm tấm sườn bì chả for Minh, a vegetarian plate for Lan and two iced teas for me.",
+        "Deliver our order under 2 km to 25 Nguyễn Đình Chiểu, as soon as possible. My name is Huy.",
+        "How much does each of us pay?",
+        "Can I pay by card or use a discount code?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "com_tam_co_ba",
+    "front_man": "co_ba_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#9a3412"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "com_tam_co_ba",
+        "front_man": "co_ba_assistant",
+        "aliases": [
+          "com_tam_co_ba",
+          "co_ba_assistant"
+        ],
+        "url": "com_tam_co_ba"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_restaurant_state",
+      "add_to_cart",
+      "set_cart_quantities",
+      "place_demo_order"
+    ]
+  }
+}
