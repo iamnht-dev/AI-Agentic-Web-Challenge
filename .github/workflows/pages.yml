@@ -1,0 +1,50 @@
+# Publishes the agentified restaurant site to GitHub Pages on every push to main.
+# Only com-tam_agentified/ is published; the tests run first and block a broken deploy.
+name: Deploy site to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run the site's tests
+        run: node --test "com-tam_agentified/tests/*.test.mjs"
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Leave the tests out of the published site
+        run: |
+          mkdir -p _site
+          cp -R com-tam_agentified/. _site/
+          rm -rf _site/tests
+          # Serve files as they are, including .well-known/, without Jekyll.
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
