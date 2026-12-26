@@ -9,38 +9,36 @@
 // changed: to it, NoKey is one more OpenAI-compatible router.
 //
 // The model is downloaded once, only after the visitor agrees, and kept in the
-// browser's cache. A visitor who adds their own key in the runtime's settings uses
-// their provider instead, as before.
-import { AnswerMemory, EventStream, ToolPrompt } from "./translate.js";
+// browser's cache. The visitor can delete it at any time.
+import { AnswerMemory, EventStream, ReplyStream, ToolPrompt } from "./translate.js";
 
 /**
  * Answers model requests for a path on the site with a model running in the browser.
  */
 export class NoKey {
   /**
-   * The models NoKey offers, smallest first. sizeMB is the download, vramMB what the GPU needs.
+   * The models NoKey offers, best first. Both are under 1 GB and speak 119 languages.
+   * sizeMB is the download, measured from the model files; vramMB what the GPU needs.
    */
   static MODELS = {
-    "Qwen3-4B-q4f16_1-MLC": {
-      label: "Qwen3 4B",
-      sizeMB: 2400,
-      vramMB: 3430,
-      note: "best answers",
-    },
     "Qwen3-1.7B-q4f16_1-MLC": {
       label: "Qwen3 1.7B",
-      sizeMB: 1100,
+      sizeMB: 968,
       vramMB: 2040,
-      note: "smaller download, more mistakes",
+      note: "Recommended",
+    },
+    "Qwen3-0.6B-q4f16_1-MLC": {
+      label: "Qwen3 0.6B",
+      sizeMB: 335,
+      vramMB: 1403,
+      note: "Lighter, more mistakes",
     },
   };
 
   /**
-   * The model used when the site and the visitor pick none. On a 4 GB laptop GPU it
-   * picked the right dish for every person in our group-order test; the 1.7B model
-   * mixed up two of three.
+   * The model used when the visitor has not chosen one.
    */
-  static DEFAULT_MODEL = "Qwen3-4B-q4f16_1-MLC";
+  static DEFAULT_MODEL = "Qwen3-1.7B-q4f16_1-MLC";
 
   /**
    * Where the visitor's choice of model is kept in this browser.
@@ -53,36 +51,39 @@ export class NoKey {
   static PATH = "/nokey/v1";
 
   /**
-   * Context window for the model, in tokens. A larger window does not fit next to the
-   * 4B model on a 4 GB GPU, and spilling out of GPU memory made it three times slower.
-   * Sites keep their prompt small enough for it (see the README).
+   * Context window for the model, in tokens. Both models' cache for 8,192 tokens fits
+   * next to their weights on a 4 GB laptop GPU.
    */
-  static CONTEXT = 4096;
+  static CONTEXT = 8192;
 
   /**
    * The longest answer, in tokens.
    */
-  static MAX_ANSWER_TOKENS = 900;
+  static MAX_ANSWER_TOKENS = 600;
 
   /**
-   * The browser's own fetch, kept before NoKey wraps it.
+   * Tokens kept free for the next answer when NoKey decides whether a conversation
+   * still fits in the context window.
    */
+  static ANSWER_ROOM = 800;
+
+  /**
+   * The opening exchange of every conversation. The model reads the site's long
+   * instructions while the page loads, ending with this exchange; every first message
+   * then starts from that cache instead of reading them again.
+   */
+  static PRIME_USER = "(The visitor has opened the chat. Reply with the single word: Ready.)";
+
   static nativeFetch = null;
-
-  /**
-   * The WebLLM engine once it is loaded, and the promise of it while it loads.
-   */
   static engine = null;
   static loading = null;
-
-  /**
-   * The model in use.
-   */
   static model = NoKey.DEFAULT_MODEL;
+  static explicitChoice = false;
+  static options = {};
 
   /**
-   * Where the model is: idle, unsupported, offer, declined, loading, ready or error,
-   * with the download's progress and the last error.
+   * Where the model is: idle, unsupported, offer, declined, loading, warming, ready,
+   * thinking or error, with the download's progress and the last error.
    */
   static state = "idle";
   static percent = 0;
@@ -94,13 +95,11 @@ export class NoKey {
   static queue = Promise.resolve();
 
   /**
-   * The status panel's elements.
+   * The status elements, and the panel's seconds counter while the model works.
    */
-  static panel = null;
+  static ui = null;
+  static ticker = null;
 
-  /**
-   * Counters for the status panel.
-   */
   static stats = {
     requests: 0,
     lastSeconds: 0,
@@ -108,28 +107,89 @@ export class NoKey {
   };
 
   /**
-   * The panel's seconds counter while the model works.
+   * The model's raw answers, sent back unchanged so the engine reuses its cache.
    */
-  static ticker = null;
+  static memory = new Map();
+
+  /**
+   * The note from the page each visitor message carried, by its place and text, so a
+   * later request repeats it exactly and the cache still matches.
+   */
+  static notes = new Map();
+
+  /**
+   * Give the page's note for a visitor message: the one it carried before, or, for a
+   * new message, a fresh one from the site's contextNote option.
+   *
+   * :param place: The message's place among the visitor's messages, from 1.
+   * :param text: The message.
+   * :return: The note, or "".
+   */
+  static noteFor(place, text) {
+    const key = `${place}\u0000${text}`;
+    if (NoKey.notes.has(key)) {
+      return NoKey.notes.get(key);
+    }
+    let note = "";
+    try {
+      note = NoKey.options.contextNote ? String(NoKey.options.contextNote() || "") : "";
+    } catch {
+      note = "";
+    }
+    NoKey.notes.set(key, note);
+    return note;
+  }
+
+  /**
+   * Every answered step in this tab, for measurements.
+   */
+  static steps = [];
+
+  /**
+   * Every message the model's cache holds, ending with its last answer, and about how
+   * many tokens that is.
+   */
+  static previous = [];
+  static cachedTokens = 0;
+
+  /**
+   * The primed opening: the system prompt it was made for and the model's answer. The
+   * site's instructions to prime with come from this browser's last visit, or from the
+   * prime file the site publishes.
+   */
+  static prime = null;
+  static primeSource = null;
+  static primeFile = Promise.resolve(null);
+  static warmSeconds = null;
+
+  // ----- Setup -----------------------------------------------------------------------
 
   /**
    * Start answering requests for the router path. Call it before the runtime boots.
    *
-   * :param options: model, to choose a model from MODELS.
+   * :param options: mount, an element or selector to show NoKey's status and download
+   *   offer in (a floating panel when left out); prime, the URL of the site's prime file;
+   *   readAhead, an async function that returns facts that do not change during a
+   *   visit, as {tool, note, result}, for the model to read before the first message;
+   *   contextNote, a function that returns a short note of what changes, such as the
+   *   order, to add to each new visitor message; model, to choose a model from MODELS.
    */
   static install(options = {}) {
     if (typeof window === "undefined" || NoKey.nativeFetch) {
       return;
     }
+    NoKey.options = options;
     let saved = null;
     try {
       saved = localStorage.getItem(NoKey.STORAGE_KEY);
     } catch {
       // Storage can be off; the default model is used then.
     }
-    for (const asked of [new URLSearchParams(location.search).get("nokey-model"), saved, options.model]) {
-      if (asked && Object.hasOwn(NoKey.MODELS, asked)) {
-        NoKey.model = asked;
+    const asked = new URLSearchParams(location.search).get("nokey-model");
+    for (const choice of [asked, saved, options.model]) {
+      if (choice && Object.hasOwn(NoKey.MODELS, choice)) {
+        NoKey.model = choice;
+        NoKey.explicitChoice = choice === asked || choice === saved;
         break;
       }
     }
@@ -137,11 +197,18 @@ export class NoKey {
     window.fetch = NoKey.fetch;
     // Reachable from the browser console, to see each step's timing.
     window.NoKey = NoKey;
-    NoKey.mountPanel();
-    // Get the model ready before the visitor's first message: each message has 90
-    // seconds in the runtime, and a first download takes about as long. Wait until the
-    // page has loaded, so this never slows the page down.
-    const prepare = () => setTimeout(NoKey.prepare, 800);
+    NoKey.mountUi(options.mount);
+    if (options.prime) {
+      NoKey.primeFile = NoKey.nativeFetch(options.prime).then((response) => (response.ok ? response.json() : null)).then((source) => {
+        if (source && typeof source.system === "string" && Array.isArray(source.tools)) {
+          NoKey.primeSource = source;
+          return source;
+        }
+        return null;
+      }).catch(() => null);
+    }
+    // Wait until the page has loaded, so this never slows the page down.
+    const prepare = () => setTimeout(NoKey.prepare, 300);
     if (document.readyState === "complete") {
       prepare();
     } else {
@@ -150,17 +217,17 @@ export class NoKey {
   }
 
   /**
-   * Start a model that is already in the browser's cache, or offer to download one.
+   * Start a model that is already in this browser, or offer to download one.
    */
   static async prepare() {
     if (!navigator.gpu) {
-      NoKey.state = "unsupported";
+      NoKey.setState("unsupported", "On-device AI needs WebGPU: use a recent Chrome or Edge on a computer.");
       return;
     }
     try {
       const webllm = await import("./vendor/web-llm.js");
-      // Start the chosen model when it is cached, or else any model that is.
-      for (const id of [NoKey.model, ...Object.keys(NoKey.MODELS)]) {
+      const candidates = NoKey.explicitChoice ? [NoKey.model] : [NoKey.model, ...Object.keys(NoKey.MODELS)];
+      for (const id of candidates) {
         if (await webllm.hasModelInCache(id).catch(() => false)) {
           NoKey.model = id;
           NoKey.ready().catch(() => {});
@@ -169,48 +236,59 @@ export class NoKey {
       }
       NoKey.offer();
     } catch (error) {
-      NoKey.state = "error";
-      NoKey.show("error", `On-device AI could not start: ${error.message}`);
+      NoKey.error = error.message;
+      NoKey.setState("error", `On-device AI could not start: ${error.message}`);
     }
   }
 
   /**
-   * Show the offer to download the model, and load it when the visitor agrees.
+   * Show the offer to download a model, and load it when the visitor chooses one.
    */
   static async offer() {
-    NoKey.state = "offer";
+    NoKey.setState("offer", "Choose a model to chat with no key.");
     const chosen = await NoKey.askToDownload();
     if (chosen) {
-      NoKey.model = chosen;
-      try {
-        localStorage.setItem(NoKey.STORAGE_KEY, chosen);
-      } catch {
-        // The choice then lasts for this visit only.
-      }
+      NoKey.choose(chosen);
       NoKey.ready().catch(() => {});
     } else {
-      NoKey.state = "declined";
-      NoKey.show("idle", "On-device AI is off. Add your own key in ⚙ AI model settings, or turn it on here.");
-      NoKey.panel.turnOn.hidden = false;
+      NoKey.setState("declined", "On-device AI is off. You can still order with the page's buttons.");
+      NoKey.ui.turnOn.hidden = false;
     }
   }
 
   /**
-   * What the assistant says while the model is not ready, in place of an answer, so
-   * the visitor knows what to do and the message does not wait out its time limit.
+   * Keep the visitor's choice of model.
+   *
+   * :param id: The model's id.
+   */
+  static choose(id) {
+    NoKey.model = id;
+    NoKey.explicitChoice = true;
+    try {
+      localStorage.setItem(NoKey.STORAGE_KEY, id);
+    } catch {
+      // The choice then lasts for this visit only.
+    }
+  }
+
+  /**
+   * What the assistant says while the model is not ready, in place of an answer, so the
+   * visitor knows what to do and the message does not wait out its time limit.
    *
    * :return: The text.
    */
   static notReadyText() {
     const label = NoKey.MODELS[NoKey.model].label;
-    if (NoKey.state === "loading") {
-      return `⏳ The on-device AI (${label}) is still loading: ${NoKey.percent}%. It runs on your own device, so it needs a moment the first time. Please send your message again when the NoKey panel says **Ready**.`;
+    if (NoKey.state === "loading" || NoKey.state === "warming") {
+      return `⏳ The on-device AI (${label}) is still getting ready: ${NoKey.percent}%. Please send your message again in a moment. · AI đang chuẩn bị trên máy bạn, bạn gửi lại sau giây lát nhé.`;
     }
     if (NoKey.state === "error") {
-      return `The on-device AI could not start: ${NoKey.error}. You can still add your own AI provider key in ⚙ AI model settings.`;
+      return `The on-device AI could not start: ${NoKey.error}. You can still order with the page's buttons.`;
     }
-    return `This assistant can run on your own device, with no key and no account. Choose a model in the NoKey panel (it downloads once), then send your message again. Or add your own AI provider key in ⚙ AI model settings.`;
+    return "This assistant runs on your own device, with no key and no account. Choose a model above the chat (it downloads once), then send your message again. · Trợ lý chạy ngay trên máy bạn: chọn model phía trên khung chat rồi gửi lại tin nhắn.";
   }
+
+  // ----- The router ------------------------------------------------------------------
 
   /**
    * Find which NoKey endpoint a request is for.
@@ -250,25 +328,16 @@ export class NoKey {
       return NoKey.nativeFetch(input, init);
     }
     if (endpoint === "models") {
-      return Promise.resolve(NoKey.json({object: "list", data: []}));
+      return Promise.resolve(new Response(JSON.stringify({object: "list", data: []}), {
+        status: 200,
+        headers: {"Content-Type": "application/json"},
+      }));
     }
+    // The response comes back as soon as the model starts writing, but the next request
+    // waits until this one's answer is complete.
     const job = NoKey.queue.then(() => NoKey.chat(init));
-    // A failed request must not stop the ones after it.
-    NoKey.queue = job.catch(() => {});
-    return job;
-  }
-
-  /**
-   * Make a JSON response.
-   *
-   * :param value: The body.
-   * :return: The response.
-   */
-  static json(value) {
-    return new Response(JSON.stringify(value), {
-      status: 200,
-      headers: {"Content-Type": "application/json"},
-    });
+    NoKey.queue = job.then((started) => started.done).catch(() => {});
+    return job.then((started) => started.response);
   }
 
   /**
@@ -286,141 +355,171 @@ export class NoKey {
   }
 
   /**
-   * Answer one chat-completions request with the local model.
+   * Start answering one chat-completions request with the local model.
    *
    * :param init: The request's init, with its JSON body and signal.
-   * :return: A promise of a streamed response, or a refusal.
+   * :return: A promise of {response, done}: the streamed response, and a promise that
+   *   settles when the answer is complete.
    */
   static async chat(init) {
+    const now = (response) => ({response: response, done: Promise.resolve()});
     if (!navigator.gpu) {
-      return NoKey.refusal("This browser can't run an AI model on its own: it has no WebGPU. "
-        + "Use a recent Chrome or Edge on a computer, or add your own AI provider key in ⚙ AI model settings.");
+      return now(NoKey.refusal("This browser can't run an AI model on its own: it has no WebGPU. Use a recent Chrome or Edge on a computer."));
     }
     let request = null;
     try {
       request = JSON.parse(init && init.body ? init.body : "{}");
     } catch {
-      return NoKey.refusal("NoKey could not read this request.");
+      return now(NoKey.refusal("NoKey could not read this request."));
     }
-    const engine = NoKey.engine;
-    if (!engine) {
-      // A download can take longer than the runtime gives one message, so answer at
-      // once with what to do instead of waiting.
+    if (!NoKey.engine) {
       if (NoKey.state === "declined") {
         NoKey.offer();
       }
-      return NoKey.stream({kind: "reply", text: NoKey.notReadyText()}, null);
+      return now(NoKey.stream({kind: "reply", text: NoKey.notReadyText()}));
     }
+    NoKey.rememberPrompt(request);
     const tools = ToolPrompt.usableTools(request.tools);
-    const messages = ToolPrompt.messages(request.messages, tools, NoKey.memory);
-    const schema = ToolPrompt.answerSchema(tools);
-    const signal = init && init.signal;
+    const converted = ToolPrompt.messages(request.messages, tools, NoKey.memory, NoKey.noteFor);
+    const messages = NoKey.plan(converted);
+    let controller = null;
+    const body = new ReadableStream({
+      start(c) {
+        controller = c;
+      },
+      cancel() {
+        NoKey.engine?.interruptGenerate();
+      },
+    });
+    const response = new Response(body, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream",
+        "X-Nsdeploy-LLM-Route": "nokey-on-device",
+      },
+    });
+    const done = NoKey.answer(request, tools, messages, controller, init && init.signal);
+    return {response: response, done: done};
+  }
+
+  /**
+   * Run the model for one request and write its answer to the response's stream: reply
+   * text as the model writes it, tool calls once they are complete.
+   *
+   * :param request: The request's JSON body.
+   * :param tools: The function definitions from usableTools().
+   * :param messages: The messages from plan().
+   * :param controller: The response stream's controller.
+   * :param signal: The request's abort signal, or undefined.
+   * :return: A promise that settles when the answer is complete.
+   */
+  static async answer(request, tools, messages, controller, signal) {
+    const engine = NoKey.engine;
+    const model = `nokey/${NoKey.MODELS[NoKey.model].label}`;
+    const id = `nokey-${Date.now()}`;
+    const encoder = new TextEncoder();
+    let open = true;
+    const write = (events) => {
+      if (!open) {
+        return;
+      }
+      try {
+        for (const event of events) {
+          controller.enqueue(encoder.encode(event));
+        }
+      } catch {
+        open = false;
+      }
+    };
+    const close = () => {
+      if (open) {
+        open = false;
+        try {
+          controller.close();
+        } catch {
+          // The reader already went away.
+        }
+      }
+    };
     const stop = () => engine.interruptGenerate();
     signal?.addEventListener("abort", stop, {once: true});
     const started = performance.now();
     NoKey.busy(true, started);
-    let reply = null;
+    let streamed = false;
+    const onText = (piece) => {
+      if (piece) {
+        streamed = true;
+        write(EventStream.text(id, model, piece));
+      }
+    };
     try {
-      reply = await NoKey.generate(engine, messages, schema);
+      const cache = NoKey.cacheCheck(messages);
+      let result = await NoKey.generateStream(engine, messages, ToolPrompt.answerSchema(tools), onText);
+      let sent = messages;
+      let answer = ToolPrompt.readAnswer(result.raw, tools);
       // A small model can call the same tool again and again. The result is already in
       // the conversation, so ask once more for a reply only.
-      let answer = ToolPrompt.readAnswer(reply.choices[0].message.content, tools);
       if (answer.kind === "calls" && ToolPrompt.repeatsEarlierCall(request.messages, answer.calls)) {
         NoKey.stats.repeats += 1;
-        reply = await NoKey.generate(engine, [...messages, {
+        NoKey.track(sent, result, cache);
+        sent = [...messages, {role: "assistant", content: result.raw}, {
           role: "user",
           content: "That tool already ran with these arguments, and its result is above. Do not call it again. Reply to the visitor now.",
-        }], ToolPrompt.answerSchema([]));
+        }];
+        result = await NoKey.generateStream(engine, sent, ToolPrompt.answerSchema([]), onText);
+        answer = ToolPrompt.readAnswer(result.raw, []);
       }
+      if (signal?.aborted) {
+        close();
+        return;
+      }
+      NoKey.stats.requests += 1;
+      NoKey.stats.lastSeconds = Math.round((performance.now() - started) / 100) / 10;
+      AnswerMemory.remember(NoKey.memory, answer, id, result.raw);
+      NoKey.track(sent, result, cache);
+      if (answer.kind === "calls") {
+        write(EventStream.calls(id, model, answer.calls));
+      } else if (!streamed) {
+        write(EventStream.text(id, model, answer.text));
+      }
+      write(EventStream.end(id, model, answer.kind, result.usage));
+      close();
+      const extra = result.usage && result.usage.extra ? result.usage.extra : {};
+      NoKey.steps.push({
+        input: String(messages[messages.length - 1].content).slice(0, 160),
+        raw: result.raw,
+        cache: cache,
+        seconds: NoKey.stats.lastSeconds,
+        firstTextSeconds: result.firstTextSeconds,
+        promptTokens: result.usage ? result.usage.prompt_tokens : null,
+        answerTokens: result.usage ? result.usage.completion_tokens : null,
+        extra: extra,
+        answer: answer,
+      });
     } catch (error) {
-      NoKey.show("error", `The on-device model failed: ${error.message}`);
-      return NoKey.refusal(`The on-device model failed: ${error.message}`);
+      NoKey.previous = [];
+      NoKey.error = error.message;
+      write(EventStream.text(id, model, `${streamed ? "\n\n" : ""}The on-device model failed: ${error.message}`));
+      write(EventStream.end(id, model, "reply", null));
+      close();
     } finally {
       NoKey.busy(false);
       signal?.removeEventListener("abort", stop);
     }
-    if (signal?.aborted) {
-      throw new DOMException("The request was stopped.", "AbortError");
-    }
-    NoKey.stats.requests += 1;
-    NoKey.stats.lastSeconds = Math.round((performance.now() - started) / 100) / 10;
-    const raw = reply.choices[0].message.content;
-    const answer = ToolPrompt.readAnswer(raw, tools);
-    const completionId = `nokey-${Date.now()}`;
-    AnswerMemory.remember(NoKey.memory, answer, completionId, raw);
-    const label = NoKey.MODELS[NoKey.model].label;
-    NoKey.show("ready", answer.kind === "calls"
-      ? `Ready · last step: ${answer.calls.map((call) => call.name).join(", ")} in ${NoKey.stats.lastSeconds}s`
-      : `Ready · answered in ${NoKey.stats.lastSeconds}s`);
-    const usage = reply.usage || null;
-    const cache = NoKey.cacheCheck(messages);
-    NoKey.previous = [...messages, {role: "assistant", content: raw}];
-    NoKey.steps.push({
-      cache: cache,
-      seconds: NoKey.stats.lastSeconds,
-      promptTokens: usage ? usage.prompt_tokens : null,
-      answerTokens: usage ? usage.completion_tokens : null,
-      prefillPerSecond: usage && usage.extra ? Math.round(usage.extra.prefill_tokens_per_s) : null,
-      extra: usage ? usage.extra : null,
-      answer: answer,
-    });
-    return NoKey.stream(answer, usage, label, completionId);
   }
 
   /**
-   * The model's raw answers, sent back unchanged so the engine reuses its cache.
-   */
-  static memory = new Map();
-
-  /**
-   * Every answered step in this tab, for the developer panel and for measurements.
-   */
-  static steps = [];
-
-  /**
-   * The previous step's messages with the model's answer, to check the cache.
-   */
-  static previous = [];
-
-  /**
-   * Tell whether this step continues the previous one exactly, which lets the engine
-   * reuse its cache, or where it first differs.
-   *
-   * :param messages: This step's messages.
-   * :return: "reused", "new" or a short description of the first difference.
-   */
-  static cacheCheck(messages) {
-    const before = NoKey.previous;
-    if (!before.length) {
-      return "new";
-    }
-    if (messages.length !== before.length + 1) {
-      return `different length: ${messages.length} after ${before.length}`;
-    }
-    for (let index = 0; index < before.length; index += 1) {
-      const a = before[index];
-      const b = messages[index];
-      if (a.role !== b.role || a.content !== b.content) {
-        let at = 0;
-        while (at < a.content.length && a.content[at] === b.content[at]) {
-          at += 1;
-        }
-        return `message ${index} (${b.role}) differs at ${at}: ${JSON.stringify(a.content.slice(at, at + 40))} vs ${JSON.stringify(b.content.slice(at, at + 40))}`;
-      }
-    }
-    return "reused";
-  }
-
-  /**
-   * Ask the model for one answer that matches the schema.
+   * Ask the model for one answer that matches the schema, reading it as it is written.
    *
    * :param engine: The WebLLM engine.
-   * :param messages: The messages from ToolPrompt.messages().
+   * :param messages: The messages to send.
    * :param schema: The JSON schema the answer must match.
-   * :return: A promise of WebLLM's reply.
+   * :param onText: Receives each new piece of reply text.
+   * :return: A promise of {raw, usage, finishReason, firstTextSeconds}.
    */
-  static generate(engine, messages, schema) {
-    return engine.chat.completions.create({
+  static async generateStream(engine, messages, schema, onText) {
+    const started = performance.now();
+    const chunks = await engine.chat.completions.create({
       messages: messages,
       response_format: {
         type: "json_object",
@@ -429,43 +528,49 @@ export class NoKey {
       extra_body: {
         enable_thinking: false,
       },
-      temperature: 0.2,
+      // Greedy decoding: the same request gives the same answer, with no random extras.
+      temperature: 0,
       max_tokens: NoKey.MAX_ANSWER_TOKENS,
+      stream: true,
+      stream_options: {
+        include_usage: true,
+      },
     });
-  }
-
-  /**
-   * Mark the page busy while the model works, and count the seconds in the panel.
-   *
-   * The page's CSS animations, such as the chat's spinners, share the GPU with the
-   * model, and on a laptop GPU they halved its speed in our measurements. So they pause
-   * while the model works; the panel's counter shows the page is not stuck.
-   *
-   * :param on: True when the model starts, false when it ends.
-   * :param started: performance.now() at the start, when on is true.
-   */
-  static busy(on, started) {
-    document.documentElement.classList.toggle("nokey-busy", on);
-    clearInterval(NoKey.ticker);
-    if (on) {
-      const tick = () => NoKey.show("thinking", `Thinking on this device… ${Math.round((performance.now() - started) / 1000)}s`);
-      tick();
-      NoKey.ticker = setInterval(tick, 1000);
+    const reader = new ReplyStream();
+    let raw = "";
+    let usage = null;
+    let finishReason = null;
+    let firstTextSeconds = null;
+    for await (const chunk of chunks) {
+      const choice = chunk.choices && chunk.choices[0];
+      if (choice && choice.delta && choice.delta.content) {
+        raw += choice.delta.content;
+        const piece = reader.feed(raw);
+        if (piece) {
+          if (firstTextSeconds === null) {
+            firstTextSeconds = Math.round((performance.now() - started) / 100) / 10;
+          }
+          onText(piece);
+        }
+      }
+      if (choice && choice.finish_reason) {
+        finishReason = choice.finish_reason;
+      }
+      if (chunk.usage) {
+        usage = chunk.usage;
+      }
     }
+    return {raw: raw, usage: usage, finishReason: finishReason, firstTextSeconds: firstTextSeconds};
   }
 
   /**
-   * Make a streamed response that the runtime reads like a provider's.
+   * Make a response with a complete answer, for answers that need no model.
    *
-   * :param answer: {kind: "calls", calls} or {kind: "reply", text}.
-   * :param usage: Token counts to report, or null.
-   * :param label: The model's label, or undefined when no model answered.
-   * :param completionId: The answer's id, or undefined for a new one.
+   * :param answer: {kind: "reply", text}.
    * :return: The response.
    */
-  static stream(answer, usage, label, completionId) {
-    const model = label ? `nokey/${label}` : "nokey/not-ready";
-    const events = EventStream.encode(answer, model, completionId || `nokey-${Date.now()}`, usage);
+  static stream(answer) {
+    const events = EventStream.encode(answer, "nokey/not-ready", `nokey-${Date.now()}`, null);
     const encoder = new TextEncoder();
     const body = new ReadableStream({
       start(controller) {
@@ -484,11 +589,189 @@ export class NoKey {
     });
   }
 
+  // ----- Reusing the model's cache ---------------------------------------------------
+
   /**
-   * Load the model once, after the visitor agrees when it is not cached yet.
+   * Update what the cache holds after a step.
+   *
+   * :param sent: The messages the step sent.
+   * :param result: The step's result from generateStream().
+   * :param cache: The step's cacheCheck() result.
+   */
+  static track(sent, result, cache) {
+    const tokens = result.usage ? result.usage.prompt_tokens + result.usage.completion_tokens : 0;
+    NoKey.cachedTokens = cache === "reused" ? NoKey.cachedTokens + tokens : tokens;
+    NoKey.previous = [...sent, {role: "assistant", content: result.raw}];
+  }
+
+  /**
+   * Estimate a text's tokens, on the high side, from its length.
+   *
+   * :param text: The text.
+   * :return: The estimate.
+   */
+  static estimateTokens(text) {
+    return Math.ceil(String(text).length / 2.5);
+  }
+
+  /**
+   * Choose the messages to send, so the engine can reuse as much of its cache as it can.
+   *
+   * With the primed opening, the long instructions are already read. When the runtime
+   * sends a new message after earlier ones, it leaves out their tool steps; the cache
+   * still holds them, so NoKey sends the cache's full conversation plus the new message,
+   * as long as it fits in the context window.
+   *
+   * :param converted: The messages from ToolPrompt.messages().
+   * :return: The messages to send.
+   */
+  static plan(converted) {
+    const system = converted[0];
+    let planned = converted;
+    if (NoKey.prime && NoKey.prime.system === system.content) {
+      planned = [
+        system,
+        {role: "user", content: NoKey.prime.user},
+        {role: "assistant", content: NoKey.prime.raw},
+        ...converted.slice(1),
+      ];
+    }
+    const history = planned.slice(0, -1);
+    const newest = planned[planned.length - 1];
+    const before = NoKey.previous;
+    if (!before.length || ToolPrompt.isPrefix(history, before)) {
+      return planned;
+    }
+    const fits = NoKey.cachedTokens + NoKey.estimateTokens(newest.content) + NoKey.ANSWER_ROOM <= NoKey.CONTEXT;
+    if (fits && ToolPrompt.isCondensedFrom(history, before)) {
+      return [...before, newest];
+    }
+    return planned;
+  }
+
+  /**
+   * Tell whether this step continues the cache exactly, or where it first differs.
+   *
+   * :param messages: This step's messages.
+   * :return: "reused", "new" or a short description of the first difference.
+   */
+  static cacheCheck(messages) {
+    const before = NoKey.previous;
+    if (!before.length) {
+      return "new";
+    }
+    if (messages.length !== before.length + 1) {
+      return `different length: ${messages.length} after ${before.length}`;
+    }
+    for (let index = 0; index < before.length; index += 1) {
+      const a = before[index];
+      const b = messages[index];
+      if (a.role !== b.role || a.content !== b.content) {
+        return `message ${index} (${b.role}) differs`;
+      }
+    }
+    return "reused";
+  }
+
+  /**
+   * The key the site's instructions are kept under in this browser.
+   *
+   * :return: The key.
+   */
+  static promptKey() {
+    return `nokey-prompt:${location.pathname}:${NoKey.model}`;
+  }
+
+  /**
+   * Keep the site's instructions and tools from a first message, so the next visit can
+   * read them while the page loads.
+   *
+   * :param request: The request's JSON body.
+   */
+  static rememberPrompt(request) {
+    const messages = request.messages || [];
+    if (messages.length !== 2 || messages[0].role !== "system") {
+      return;
+    }
+    try {
+      localStorage.setItem(NoKey.promptKey(), JSON.stringify({system: messages[0].content, tools: request.tools || []}));
+    } catch {
+      // Without storage, the site's prime file is used.
+    }
+  }
+
+  /**
+   * Read the site's instructions in the background and end with the primed opening
+   * exchange. The answer schema is the real one, so its grammar is ready too.
+   */
+  static async warm() {
+    // The site's prime file matches the site as published, so it comes first; this
+    // browser's copy from an earlier visit is for sites without one.
+    let source = NoKey.primeSource || await NoKey.primeFile;
+    if (!source) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(NoKey.promptKey()) || "null");
+        if (saved && typeof saved.system === "string" && Array.isArray(saved.tools)) {
+          source = saved;
+        }
+      } catch {
+        // No copy either.
+      }
+    }
+    if (!source || !NoKey.engine) {
+      return;
+    }
+    const job = NoKey.queue.then(async () => {
+      const tools = ToolPrompt.usableTools(source.tools);
+      const system = ToolPrompt.messages([{role: "system", content: source.system}], tools)[0];
+      let user = NoKey.PRIME_USER;
+      try {
+        const ahead = NoKey.options.readAhead ? await NoKey.options.readAhead() : null;
+        if (ahead && ahead.tool && ahead.result) {
+          user = `${user}\n\nResult of ${ahead.tool}, read ahead when the page loaded (${ahead.note}):\n${ToolPrompt.compactResult(JSON.stringify(ahead.result))}`;
+        }
+      } catch {
+        // Without facts read ahead, the model calls the tool when it needs them.
+      }
+      const messages = [system, {role: "user", content: user}];
+      const started = performance.now();
+      NoKey.setState("warming", "Reading this restaurant's menu and rules, so answers come faster…", 100);
+      document.documentElement.classList.add("nokey-busy");
+      try {
+        // The real answer grammar first, so it is compiled before the visitor's first
+        // message. If the model calls a tool here, a fixed answer takes its place.
+        let result = await NoKey.generateStream(NoKey.engine, messages, ToolPrompt.answerSchema(tools), () => {});
+        if (result.finishReason !== "stop" || ToolPrompt.readAnswer(result.raw, tools).kind !== "reply") {
+          result = await NoKey.generateStream(NoKey.engine, messages, {
+            type: "object",
+            properties: {
+              reply: {enum: ["Ready."]},
+            },
+            required: ["reply"],
+            additionalProperties: false,
+          }, () => {});
+        }
+        if (result.finishReason === "stop") {
+          NoKey.prime = {system: system.content, user: user, raw: result.raw};
+          NoKey.track(messages, result, "new");
+          NoKey.warmSeconds = Math.round((performance.now() - started) / 100) / 10;
+        }
+      } catch {
+        // Without a prime, the first message reads the instructions itself.
+      } finally {
+        document.documentElement.classList.remove("nokey-busy");
+      }
+      NoKey.setState("ready", NoKey.readyText());
+    });
+    NoKey.queue = job.catch(() => {});
+  }
+
+  // ----- Loading the model -----------------------------------------------------------
+
+  /**
+   * Load the model once.
    *
    * :return: A promise of the engine.
-   * :raises Error: When the visitor declines, or the model fails to load.
    */
   static ready() {
     if (NoKey.engine) {
@@ -504,50 +787,158 @@ export class NoKey {
   }
 
   /**
+   * The status line once the model is ready.
+   *
+   * :return: The text.
+   */
+  static readyText() {
+    return `AI on your device · ${NoKey.MODELS[NoKey.model].label} · no key, nothing sent`;
+  }
+
+  /**
    * Download the model if needed, and start the engine in a worker. Only call it once
-   * the model is cached or the visitor has agreed to the download.
+   * the model is cached or the visitor has chosen it.
    *
    * :return: A promise of the engine.
    */
   static async load() {
-    NoKey.state = "loading";
     NoKey.percent = 0;
-    NoKey.panel.turnOn.hidden = true;
+    NoKey.ui.turnOn.hidden = true;
+    NoKey.ui.offer.hidden = true;
     const webllm = await import("./vendor/web-llm.js");
     const info = NoKey.MODELS[NoKey.model];
     const cached = await webllm.hasModelInCache(NoKey.model).catch(() => false);
     const verb = cached ? "Starting" : "Downloading";
-    NoKey.show("loading", `${verb} ${info.label}…`, 0);
+    NoKey.setState("loading", `${verb} ${info.label}…`, 0);
     try {
       const progress = {
         initProgressCallback: (report) => {
           // WebLLM reports downloading and then compiling; never let the bar go back.
           NoKey.percent = Math.max(NoKey.percent, Math.round((report.progress || 0) * 100));
-          NoKey.show("loading", `${verb} ${info.label}: ${NoKey.percent}%`, NoKey.percent);
+          NoKey.setState("loading", `${verb} ${info.label} · ${NoKey.percent}%`, NoKey.percent);
         },
       };
-      const asked = Number(new URLSearchParams(location.search).get("nokey-context"));
+      const params = new URLSearchParams(location.search);
+      const asked = Number(params.get("nokey-context"));
       const chatOptions = {
         context_window_size: Number.isInteger(asked) && asked >= 2048 ? asked : NoKey.CONTEXT,
       };
       // ?nokey-worker=0 runs the engine on the page itself, to compare speeds.
-      const inWorker = new URLSearchParams(location.search).get("nokey-worker") !== "0";
-      const engine = inWorker
-        ? await webllm.CreateWebWorkerMLCEngine(new Worker(new URL("./worker.js", import.meta.url), {type: "module"}), NoKey.model, progress, chatOptions)
-        : await webllm.CreateMLCEngine(NoKey.model, progress, chatOptions);
-      if (new URLSearchParams(location.search).get("nokey-debug") === "1") {
+      const engine = params.get("nokey-worker") === "0"
+        ? await webllm.CreateMLCEngine(NoKey.model, progress, chatOptions)
+        : await webllm.CreateWebWorkerMLCEngine(new Worker(new URL("./worker.js", import.meta.url), {type: "module"}), NoKey.model, progress, chatOptions);
+      if (params.get("nokey-debug") === "1") {
         engine.setLogLevel("INFO");
       }
       NoKey.engine = engine;
-      NoKey.state = "ready";
-      NoKey.show("ready", `Ready · ${info.label} runs on this device. No key, nothing sent.`);
+      NoKey.setState("ready", NoKey.readyText());
+      NoKey.warm();
       return engine;
     } catch (error) {
-      NoKey.state = "error";
       NoKey.error = error.message;
-      NoKey.show("error", `On-device AI could not start: ${error.message}`);
+      NoKey.setState("error", `On-device AI could not start: ${error.message}`);
       throw error;
     }
+  }
+
+  /**
+   * Stop the model and forget its cache, before switching or deleting it.
+   */
+  static async unload() {
+    const engine = NoKey.engine;
+    NoKey.engine = null;
+    NoKey.loading = null;
+    NoKey.prime = null;
+    NoKey.previous = [];
+    NoKey.cachedTokens = 0;
+    NoKey.memory.clear();
+    NoKey.notes.clear();
+    if (engine) {
+      await engine.unload().catch(() => {});
+    }
+  }
+
+  /**
+   * Switch to another model, downloading it if needed. The visitor chose it, so this is
+   * their consent.
+   *
+   * :param id: The model's id.
+   */
+  static async switchModel(id) {
+    if (!Object.hasOwn(NoKey.MODELS, id) || (id === NoKey.model && NoKey.engine)) {
+      return;
+    }
+    await NoKey.unload();
+    NoKey.choose(id);
+    NoKey.renderSettings();
+    NoKey.ready().catch(() => {});
+  }
+
+  /**
+   * Delete the model from this browser, and offer the download again.
+   */
+  static async deleteModel() {
+    const id = NoKey.model;
+    await NoKey.unload();
+    const webllm = await import("./vendor/web-llm.js");
+    await webllm.deleteModelAllInfoInCache(id).catch(() => {});
+    try {
+      localStorage.removeItem(NoKey.STORAGE_KEY);
+      localStorage.removeItem(NoKey.promptKey());
+    } catch {
+      // Nothing was stored.
+    }
+    NoKey.explicitChoice = false;
+    NoKey.renderSettings();
+    NoKey.offer();
+  }
+
+  // ----- The status UI ---------------------------------------------------------------
+
+  /**
+   * Mark the page busy while the model works, and count the seconds.
+   *
+   * The page's CSS animations share the GPU with the model, and on a laptop GPU they
+   * halved its speed in our measurements, so they pause while the model works.
+   *
+   * :param on: True when the model starts, false when it ends.
+   * :param started: performance.now() at the start, when on is true.
+   */
+  static busy(on, started) {
+    document.documentElement.classList.toggle("nokey-busy", on);
+    clearInterval(NoKey.ticker);
+    if (on) {
+      const tick = () => NoKey.setState("thinking", `Thinking on your device… ${Math.round((performance.now() - started) / 1000)}s`);
+      tick();
+      NoKey.ticker = setInterval(tick, 1000);
+    } else if (NoKey.engine) {
+      NoKey.setState("ready", `${NoKey.readyText()} · last answer ${NoKey.stats.lastSeconds}s`);
+    }
+  }
+
+  /**
+   * Show a state in the status line and tell the page.
+   *
+   * :param state: The state.
+   * :param text: The status line.
+   * :param percent: The progress bar, or undefined to hide it.
+   */
+  static setState(state, text, percent) {
+    NoKey.state = state;
+    if (NoKey.ui) {
+      NoKey.ui.root.dataset.state = state;
+      NoKey.ui.line.textContent = text;
+      NoKey.ui.bar.parentElement.hidden = percent === undefined || state !== "loading";
+      NoKey.ui.bar.style.width = `${percent || 0}%`;
+    }
+    window.dispatchEvent(new CustomEvent("nokey:state", {
+      detail: {
+        state: state,
+        text: text,
+        percent: percent,
+        model: NoKey.model,
+      },
+    }));
   }
 
   /**
@@ -557,126 +948,142 @@ export class NoKey {
    */
   static askToDownload() {
     return new Promise((resolve) => {
-      const card = NoKey.panel.ask;
-      card.querySelector(".nokey-ask-text").textContent =
-        "Chat without a key: download an AI model once and run the assistant on your own device. "
-        + "No account, no cost, and your messages stay on this device.";
-      const choices = card.querySelector(".nokey-choices");
+      const offer = NoKey.ui.offer;
+      const choices = offer.querySelector(".nokey-choices");
       choices.replaceChildren();
       const answer = (value) => {
-        card.hidden = true;
+        offer.hidden = true;
         resolve(value);
       };
       for (const [id, info] of Object.entries(NoKey.MODELS)) {
         const button = document.createElement("button");
         button.type = "button";
-        button.className = id === NoKey.model ? "nokey-yes" : "nokey-no";
-        button.textContent = `${info.label} · ${(info.sizeMB / 1000).toFixed(1)} GB · ${info.note}`;
-        button.onclick = () => answer(id);
+        button.className = "nokey-choice";
+        if (id === NoKey.model) {
+          button.dataset.recommended = "true";
+        }
+        const name = document.createElement("strong");
+        name.textContent = info.label;
+        const meta = document.createElement("span");
+        meta.textContent = `${(info.sizeMB / 1000).toFixed(2)} GB, once · ${info.note}`;
+        button.append(name, meta);
+        button.addEventListener("click", () => answer(id));
         choices.append(button);
       }
-      card.hidden = false;
-      NoKey.panel.root.dataset.state = "asking";
-      card.querySelector(".nokey-no.nokey-decline").onclick = () => answer(null);
-      choices.firstChild.focus();
+      offer.querySelector(".nokey-later").onclick = () => answer(null);
+      offer.hidden = false;
     });
   }
 
   /**
-   * Add the status panel to the page.
+   * Add NoKey's status line and download offer to the page.
+   *
+   * :param mount: An element or selector to put them in, or undefined for a floating panel.
    */
-  static mountPanel() {
-    const root = document.createElement("aside");
-    root.className = "nokey-panel";
+  static mountUi(mount) {
+    const target = typeof mount === "string" ? document.querySelector(mount) : mount;
+    const root = document.createElement(target ? "div" : "aside");
+    root.className = target ? "nokey" : "nokey nokey-floating";
     root.dataset.state = "idle";
-    root.setAttribute("aria-label", "On-device AI status");
-    const head = document.createElement("div");
-    head.className = "nokey-head";
-    const badge = document.createElement("strong");
-    badge.textContent = "NoKey";
-    const line = document.createElement("span");
-    line.className = "nokey-line";
-    line.setAttribute("role", "status");
-    line.textContent = navigator.gpu
-      ? `On-device AI · ${NoKey.MODELS[NoKey.model].label} · loads on your first message`
-      : "On-device AI needs WebGPU, which this browser lacks";
-    head.append(badge, line);
-    const bar = document.createElement("div");
-    bar.className = "nokey-bar";
-    bar.append(document.createElement("span"));
-    const ask = document.createElement("div");
-    ask.className = "nokey-ask";
-    ask.hidden = true;
-    const text = document.createElement("p");
-    text.className = "nokey-ask-text";
-    const choices = document.createElement("div");
-    choices.className = "nokey-choices";
-    const no = document.createElement("button");
-    no.type = "button";
-    no.className = "nokey-no nokey-decline";
-    no.textContent = "Not now";
-    ask.append(text, choices, no);
-    const turnOn = document.createElement("button");
-    turnOn.type = "button";
-    turnOn.className = "nokey-yes nokey-turn-on";
-    turnOn.textContent = "Turn on on-device AI";
-    turnOn.hidden = true;
-    turnOn.onclick = () => NoKey.offer();
-    root.append(head, bar, ask, turnOn);
-    bar.hidden = true;
-    document.body.append(root);
-    NoKey.panel = {
+    root.innerHTML = `
+      <div class="nokey-status">
+        <span class="nokey-dot" aria-hidden="true"></span>
+        <span class="nokey-line" role="status" aria-live="polite"></span>
+      </div>
+      <div class="nokey-bar" hidden><span></span></div>
+      <div class="nokey-offer" hidden>
+        <p class="nokey-offer-title">Chat with an AI that runs on your device</p>
+        <p class="nokey-offer-text">No key, no account, no cost. It downloads once; after that, your messages never leave this device.</p>
+        <div class="nokey-choices"></div>
+        <button type="button" class="nokey-later">Not now</button>
+      </div>
+      <button type="button" class="nokey-turn-on" hidden>Turn on on-device AI</button>`;
+    (target || document.body).append(root);
+    NoKey.ui = {
       root: root,
-      line: line,
-      bar: bar.firstChild,
-      ask: ask,
-      turnOn: turnOn,
+      line: root.querySelector(".nokey-line"),
+      bar: root.querySelector(".nokey-bar span"),
+      offer: root.querySelector(".nokey-offer"),
+      turnOn: root.querySelector(".nokey-turn-on"),
+      settings: null,
     };
+    NoKey.ui.turnOn.addEventListener("click", () => NoKey.offer());
+    NoKey.setState("idle", navigator.gpu ? "On-device AI · getting ready…" : "On-device AI needs WebGPU");
     NoKey.addStyles();
   }
 
   /**
-   * Update the status panel.
+   * Show the model settings: the model in use, a switch, and a delete button.
    *
-   * :param state: idle, asking, loading, thinking, ready or error.
-   * :param text: The status line.
-   * :param percent: The progress bar, or undefined to hide it.
+   * :param container: The element to render into, or undefined to refresh the last one.
    */
-  static show(state, text, percent) {
-    if (!NoKey.panel) {
+  static renderSettings(container) {
+    if (container) {
+      NoKey.ui.settings = container;
+    }
+    const target = NoKey.ui && NoKey.ui.settings;
+    if (!target) {
       return;
     }
-    NoKey.panel.root.dataset.state = state;
-    NoKey.panel.line.textContent = text;
-    NoKey.panel.bar.parentElement.hidden = percent === undefined;
-    NoKey.panel.bar.style.width = `${percent || 0}%`;
+    target.replaceChildren();
+    const info = NoKey.MODELS[NoKey.model];
+    const current = document.createElement("p");
+    current.className = "nokey-settings-current";
+    current.textContent = `On-device model: ${info.label} (${(info.sizeMB / 1000).toFixed(2)} GB, stored in this browser). Your messages stay on this device.`;
+    const models = document.createElement("div");
+    models.className = "nokey-settings-models";
+    for (const [id, entry] of Object.entries(NoKey.MODELS)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "nokey-choice";
+      button.setAttribute("aria-pressed", String(id === NoKey.model));
+      const name = document.createElement("strong");
+      name.textContent = entry.label;
+      const meta = document.createElement("span");
+      meta.textContent = `${(entry.sizeMB / 1000).toFixed(2)} GB · ${entry.note}`;
+      button.append(name, meta);
+      button.addEventListener("click", () => NoKey.switchModel(id));
+      models.append(button);
+    }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "nokey-delete";
+    remove.textContent = "Delete the model from this device";
+    remove.addEventListener("click", () => NoKey.deleteModel());
+    target.append(current, models, remove);
   }
 
   /**
-   * Add the status panel's styles once.
+   * Add NoKey's styles once. Sites can restyle the .nokey classes.
    */
   static addStyles() {
+    if (document.querySelector("style[data-nokey]")) {
+      return;
+    }
     const style = document.createElement("style");
+    style.dataset.nokey = "";
     style.textContent = `
-.nokey-panel { position: fixed; left: 16px; bottom: 16px; z-index: 50; max-width: min(420px, calc(100vw - 32px));
-  padding: 10px 14px; border-radius: 16px; background: #1f1a17; color: #f6efe7;
-  font: 500 13.5px/1.45 system-ui, sans-serif; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
-.nokey-head { display: flex; gap: 10px; align-items: baseline; }
-.nokey-head strong { flex: none; padding: 1px 8px; border-radius: 999px; background: #3f6b2f; color: #fff; font-size: 12px; letter-spacing: .04em; }
-.nokey-panel[data-state="thinking"] .nokey-head strong,
-.nokey-panel[data-state="loading"] .nokey-head strong { background: #b7791f; }
-.nokey-panel[data-state="error"] .nokey-head strong { background: #b42318; }
-.nokey-bar { height: 6px; margin-top: 8px; border-radius: 999px; background: #3a322c; overflow: hidden; }
-.nokey-bar span { display: block; height: 100%; width: 0; background: #7fb069; transition: width .3s; }
-.nokey-ask p { margin: 10px 0 8px; }
-.nokey-ask button { margin: 0 8px 8px 0; padding: 7px 14px; border: 0; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer; text-align: left; }
-.nokey-choices { display: flex; flex-direction: column; align-items: flex-start; }
-.nokey-yes { background: #7fb069; color: #14210f; }
-.nokey-panel button { border: 0; }
-.nokey-turn-on { margin-top: 8px; padding: 7px 14px; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer; }
-.nokey-panel [hidden] { display: none !important; }
+.nokey { font-size: 13px; line-height: 1.45; }
+.nokey-floating { position: fixed; left: 16px; bottom: 16px; z-index: 50; max-width: min(380px, calc(100vw - 32px));
+  padding: 10px 14px; border-radius: 14px; background: #1f1a17; color: #f6efe7; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.nokey-status { display: flex; gap: 8px; align-items: center; }
+.nokey-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; }
+.nokey[data-state="ready"] .nokey-dot { background: #22c55e; }
+.nokey[data-state="loading"] .nokey-dot, .nokey[data-state="warming"] .nokey-dot,
+.nokey[data-state="thinking"] .nokey-dot, .nokey[data-state="offer"] .nokey-dot { background: #f59e0b; }
+.nokey[data-state="error"] .nokey-dot, .nokey[data-state="unsupported"] .nokey-dot { background: #ef4444; }
+.nokey-bar { height: 4px; margin-top: 6px; border-radius: 999px; background: rgba(127,127,127,.25); overflow: hidden; }
+.nokey-bar span { display: block; height: 100%; width: 0; background: #22c55e; transition: width .3s; }
+.nokey [hidden] { display: none !important; }
+.nokey-offer-title { margin: 10px 0 2px; font-weight: 700; font-size: 14px; }
+.nokey-offer-text { margin: 0 0 10px; opacity: .8; }
+.nokey-choices, .nokey-settings-models { display: grid; gap: 8px; margin-bottom: 8px; }
+.nokey-choice { display: grid; gap: 2px; width: 100%; padding: 10px 12px; text-align: left; font: inherit; cursor: pointer;
+  border-radius: 12px; border: 1px solid rgba(127,127,127,.35); background: transparent; color: inherit; }
+.nokey-choice span { opacity: .75; font-size: 12px; }
+.nokey-choice[data-recommended="true"], .nokey-choice[aria-pressed="true"] { border-color: #22c55e; box-shadow: 0 0 0 1px #22c55e inset; }
+.nokey-later, .nokey-turn-on, .nokey-delete { font: inherit; cursor: pointer; padding: 6px 2px; border: 0; background: none; color: inherit; text-decoration: underline; }
 html.nokey-busy *, html.nokey-busy *::before, html.nokey-busy *::after { animation-play-state: paused !important; }
-.nokey-no { background: transparent; color: #f6efe7; border: 1px solid #6b5e53 !important; }
 `;
     document.head.append(style);
   }

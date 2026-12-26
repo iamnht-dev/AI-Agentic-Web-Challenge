@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Soup bowl">
+  <ellipse cx="60" cy="96" rx="34" ry="6" fill="#ead8c1"/>
+  <path d="M14 54h92c0 26-20 42-46 42S14 80 14 54z" fill="#fffaf2" stroke="#e6cfb2" stroke-width="2"/>
+  <ellipse cx="60" cy="54" rx="46" ry="12" fill="#f1d9a7"/>
+  <ellipse cx="60" cy="54" rx="40" ry="9" fill="#e9c27a"/>
+  <g fill="#6c9a4f" stroke="#4d7a36" stroke-width="1.5"><ellipse cx="44" cy="53" rx="11" ry="6"/><ellipse cx="72" cy="52" rx="11" ry="6"/></g>
+  <g fill="#b9603a"><ellipse cx="44" cy="53" rx="5" ry="3"/><ellipse cx="72" cy="52" rx="5" ry="3"/></g>
+  <g fill="#3f6b2f"><circle cx="58" cy="50" r="1.8"/><circle cx="60" cy="57" r="1.6"/><circle cx="86" cy="55" r="1.6"/></g>
+  <path d="M46 34c-4-6 4-8 0-14M60 32c-4-6 4-8 0-14M74 34c-4-6 4-8 0-14" stroke="#d8c3a8" stroke-width="3" stroke-linecap="round" fill="none"/>
+</svg>

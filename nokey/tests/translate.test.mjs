@@ -53,9 +53,10 @@ test("the answer schema allows a reply or calls to the listed tools only", () =>
   const calls = schema.anyOf[0].properties.tool_calls;
   assert.equal(calls.maxItems, ToolPrompt.MAX_CALLS);
   assert.deepEqual(calls.items.properties.name, {const: "website_add_to_cart"});
-  assert.deepEqual(schema.anyOf[1].required, ["reply"]);
+  assert.deepEqual(schema.anyOf[0].properties.next, {const: "call a tool"});
+  assert.deepEqual(schema.anyOf[1].required, ["plan", "next", "language", "reply"]);
   // With no tools, only a reply is possible.
-  assert.deepEqual(ToolPrompt.answerSchema([]).required, ["reply"]);
+  assert.deepEqual(ToolPrompt.answerSchema([]).required, ["plan", "next", "language", "reply"]);
 });
 
 test("messages become plain roles the chat template accepts", () => {
@@ -78,11 +79,16 @@ test("messages become plain roles the chat template accepts", () => {
   assert.match(messages[0].content, /website_add_to_cart/);
   assert.doesNotMatch(messages[0].content, /render_cruse/);
   assert.deepEqual(JSON.parse(messages[2].content), {
+    plan: "use a tool",
+    next: "call a tool",
     tool_calls: [{name: "website_add_to_cart", arguments: {id: "chay", quantity: 1, person: "Lan"}}],
   });
-  // Two tool results in a row merge into one user message, and a long one is cut.
-  assert.match(messages[3].content, /^Result of website_add_to_cart:\n\{"ok":true\}/);
-  assert.match(messages[3].content, /\[cut: 50 more characters\]$/);
+  // Two tool results in a row merge into one user message, compacted, and a long one is
+  // cut. A reminder of the visitor's language follows the last result.
+  assert.match(messages[3].content, /^Result of website_add_to_cart:\nok: true\n/);
+  assert.match(messages[3].content, /\[cut: 50 more characters\]\n\n\(If these results answer the visitor, reply now, in English\.\)$/);
+  // Each visitor message carries a reminder of its language too.
+  assert.equal(messages[1].content, "Add a plate for Lan.\n\n(Language of this message: English.)");
 });
 
 test("answers become tool calls or a reply", () => {
@@ -149,4 +155,91 @@ test("a reply cut off before its JSON closes still reads as text", () => {
   assert.deepEqual(ToolPrompt.readAnswer("{\"reply\":\"| Dish | Spicy |\\n| Cơm tấm sườn | No", usable),
     {kind: "reply", text: "| Dish | Spicy |\n| Cơm tấm sườn | No…"});
   assert.deepEqual(ToolPrompt.readAnswer("{\"reply\":\"Half an escape \\u00", usable), {kind: "reply", text: "Half an escape …"});
+});
+
+test("reply text is read while the model is still writing", async () => {
+  const { ReplyStream } = await import("../translate.js");
+  const reader = new ReplyStream();
+  const raw = "<think>\n</think>\n{\"reply\": \"Xin ch\\u00e0o! \\\"Cô Ba\\\"\\nmenu\"}";
+  let out = "";
+  for (let end = 1; end <= raw.length; end += 1) {
+    out += reader.feed(raw.slice(0, end));
+  }
+  assert.equal(out, "Xin chào! \"Cô Ba\"\nmenu");
+  assert.equal(reader.mode, "done");
+  const calls = new ReplyStream();
+  assert.equal(calls.feed("{\"tool_calls\": [{\"name\""), "");
+  assert.equal(calls.mode, "calls");
+});
+
+test("a condensed history matches the full transcript it came from", () => {
+  const m = (role, content) => ({role: role, content: content});
+  const transcript = [m("system", "S"), m("user", "P"), m("assistant", "R"), m("user", "u1"), m("assistant", "call"), m("user", "result"), m("assistant", "reply1")];
+  assert.equal(ToolPrompt.isPrefix(transcript.slice(0, 3), transcript), true);
+  assert.equal(ToolPrompt.isPrefix([m("system", "X")], transcript), false);
+  assert.equal(ToolPrompt.isCondensedFrom([m("system", "S"), m("user", "P"), m("assistant", "R"), m("user", "u1"), m("assistant", "reply1")], transcript), true);
+  // A different reply, or a message the transcript never had, does not match.
+  assert.equal(ToolPrompt.isCondensedFrom([m("system", "S"), m("user", "u1"), m("assistant", "other")], transcript), false);
+  assert.equal(ToolPrompt.isCondensedFrom([m("system", "S"), m("user", "u9"), m("assistant", "reply1")], transcript), false);
+});
+
+
+test("tool results are compacted without losing facts", () => {
+  const compact = ToolPrompt.compactResult(JSON.stringify({
+    status: "succeeded",
+    result: {
+      menu: [{id: "chay", name: "Cơm tấm chay", spicy: false, note: "", tags: ["vegan", "no fish sauce"]}],
+      cart: {version: 3, lines: []},
+      latestOrder: null,
+    },
+  }));
+  assert.equal(compact, "status: succeeded\nresult:\n  menu:\n    - id: chay; name: Cơm tấm chay; spicy: false; tags: vegan, no fish sauce\n  cart:\n    version: 3");
+  assert.equal(ToolPrompt.compactResult("Error from tool: no"), "Error from tool: no");
+});
+
+test("the prompt asks for the visitor's language and short replies", () => {
+  const text = ToolPrompt.toolInstructions(ToolPrompt.usableTools(TOOLS));
+  assert.match(text, /LANGUAGE: write every reply in the language of the visitor's latest message/);
+  assert.match(text, /LENGTH: keep each reply short/);
+});
+
+test("an enum the description already names is left out of the prompt", () => {
+  const described = ToolPrompt.describeSchema({type: "string", enum: ["suon", "chay"], description: "Menu id: suon = pork; chay = vegetarian."});
+  assert.equal(described.enum, undefined);
+  assert.equal(ToolPrompt.describeSchema({type: "string", enum: ["a", "b"], description: "A letter."}).enum.length, 2);
+});
+
+
+test("the language of a message is told from its script or its common words", () => {
+  const cases = {
+    "Món nào không cay?": "Vietnamese",
+    "Add a cơm tấm sườn bì chả for Minh, please": "English",
+    "Quels plats sont végétariens ?": "French",
+    "営業時間は？": "Japanese",
+    "有什么素食？": "Chinese",
+    "채식 메뉴 있어요?": "Korean",
+    "¿Qué platos son vegetarianos?": "Spanish",
+    "Какие блюда вегетарианские?": "Russian",
+  };
+  for (const [text, language] of Object.entries(cases)) {
+    assert.equal(ToolPrompt.detectLanguage(text), language, text);
+  }
+  // A dish name alone says nothing about the visitor's language.
+  assert.equal(ToolPrompt.detectLanguage("sườn bì chả"), null);
+  assert.equal(ToolPrompt.languageReminder("sườn bì chả", false), "(Language of this message: the same as the message above.)");
+  assert.match(ToolPrompt.languageReminder("sườn bì chả", true), /same language as the visitor's message: "sườn bì chả"/);
+});
+
+
+test("a reply after a plan is read while it is written", async () => {
+  const { ReplyStream } = await import("../translate.js");
+  const reader = new ReplyStream();
+  const raw = "{\"plan\": \"answer from the menu, \\\"reply\\\" lists\", \"next\": \"reply\", \"language\": \"Vietnamese\", \"reply\": \"Có 4 món chay.\"}";
+  let out = "";
+  for (let end = 1; end <= raw.length; end += 1) {
+    out += reader.feed(raw.slice(0, end));
+  }
+  assert.equal(out, "Có 4 món chay.");
+  assert.deepEqual(ToolPrompt.readAnswer(raw, []), {kind: "reply", text: "Có 4 món chay."});
+  assert.deepEqual(ToolPrompt.readAnswer("{\"plan\":\"x\",\"reply\":\"Cut of", []), {kind: "reply", text: "Cut of…"});
 });

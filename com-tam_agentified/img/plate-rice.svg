@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Broken rice plate">
+  <ellipse cx="60" cy="64" rx="54" ry="46" fill="#f3e3cf"/>
+  <ellipse cx="60" cy="60" rx="54" ry="46" fill="#fffaf2" stroke="#e6cfb2" stroke-width="2"/>
+  <ellipse cx="60" cy="60" rx="42" ry="35" fill="none" stroke="#efdcc3" stroke-width="2"/>
+  <ellipse cx="44" cy="62" rx="24" ry="18" fill="#ffffff"/>
+  <g fill="#f4ecdf"><circle cx="34" cy="58" r="2.4"/><circle cx="41" cy="54" r="2.2"/><circle cx="48" cy="58" r="2.4"/><circle cx="38" cy="66" r="2.2"/><circle cx="46" cy="69" r="2.4"/><circle cx="54" cy="64" r="2.2"/><circle cx="30" cy="65" r="2"/></g>
+  <path d="M60 46c14-8 34-4 38 8 3 10-6 20-22 22-14 2-24-4-26-12-1-7 3-14 10-18z" fill="#a5481e"/>
+  <path d="M62 50c11-6 27-3 30 6 2 8-5 15-18 17-11 1-19-3-20-9-1-6 2-11 8-14z" fill="#c2622c"/>
+  <g stroke="#7a2e10" stroke-width="2.6" stroke-linecap="round"><path d="M66 52l16 18"/><path d="M74 50l14 16"/><path d="M62 58l12 13"/></g>
+  <g fill="#7fb069"><circle cx="86" cy="80" r="7"/><circle cx="76" cy="86" r="6"/></g>
+  <g fill="#cfe8bf"><circle cx="86" cy="80" r="4"/><circle cx="76" cy="86" r="3.5"/></g>
+  <path d="M30 80c6 4 14 4 20 0" stroke="#e8a33d" stroke-width="5" stroke-linecap="round" fill="none"/>
+  <g fill="#3f6b2f"><circle cx="40" cy="52" r="1.6"/><circle cx="50" cy="55" r="1.6"/><circle cx="44" cy="60" r="1.6"/></g>
+</svg>

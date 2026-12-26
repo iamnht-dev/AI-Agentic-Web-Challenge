@@ -461,7 +461,11 @@ export class App {
         if (item.category !== category) {
           continue;
         }
-        const article = App.element("article", undefined, "menu-item");
+        // The picture comes from the stylesheet, by dish and section.
+        const article = App.element("article", undefined, `menu-item cat-${item.category} item-${item.id}`);
+        const art = App.element("div", undefined, "item-art");
+        art.setAttribute("aria-hidden", "true");
+        article.append(art);
         const heading = App.element("div", undefined, "item-heading");
         const names = App.element("div", undefined, "item-names");
         names.append(App.element("h4", item.name), App.element("p", item.english, "item-english"));
@@ -474,7 +478,9 @@ export class App {
         const actions = App.element("div", undefined, "item-actions");
         actions.append(App.element("span", `Allergens: ${item.allergens}`, "allergens"),
           App.button("Add", `Add ${item.name} to the order`, this.addFromButton.bind(this, item.id)));
-        article.append(heading, App.element("p", item.description), tags, actions);
+        const body = App.element("div", undefined, "item-body");
+        body.append(heading, App.element("p", item.description, "item-description"), tags, actions);
+        article.append(body);
         section.append(article);
       }
       list.append(section);
@@ -820,6 +826,28 @@ export class App {
   }
 
   /**
+   * Read the facts that do not change during a visit: the menu, the opening hours, the
+   * delivery areas and the page's facts. Unlike getState(), it leaves out the clock and
+   * the order, which change.
+   *
+   * :return: The facts as plain JSON.
+   */
+  static staticFacts() {
+    return {
+      about: "The menu and the restaurant's facts. They do not change during a visit. The visitor's order is not here: each visitor message comes with a note of the current order.",
+      dishLists: App.menuLists(),
+      hours: {
+        open: App.clock(App.OPEN),
+        lastPickupOrDelivery: App.clock(App.LAST_ORDER),
+        prepMinutes: App.PREP_MINUTES,
+      },
+      menu: App.menuState(),
+      delivery: App.deliveryState(),
+      pageFacts: App.factsIn(document),
+    };
+  }
+
+  /**
    * Describe the opening hours and whether an order now can be ready today.
    *
    * :param today: Vietnam's date and time, from vietnamTime().
@@ -868,7 +896,6 @@ export class App {
         id: item.id,
         name: item.name,
         english: item.english,
-        section: App.CATEGORIES[item.category],
         price: App.money(item.price),
         description: item.description,
         dietary: item.dietary,
@@ -877,6 +904,51 @@ export class App {
       });
     }
     return menu;
+  }
+
+  /**
+   * Group the dishes by the questions visitors ask most, so a model copies a list
+   * instead of filtering flags. Small models get negations such as "not spicy" wrong.
+   *
+   * :return: Lists of dish names.
+   */
+  static menuLists() {
+    const names = (test) => App.MENU.filter(test).map((item) => `${item.name} (${item.english})`);
+    return {
+      spicy: names((item) => item.spicy),
+      notSpicy: names((item) => !item.spicy),
+      vegan: names((item) => /vegan/i.test(item.dietary)),
+      vegetarianOrVegan: names((item) => /vegetarian|vegan/i.test(item.dietary)),
+      withMeat: names((item) => /contains/i.test(item.dietary)),
+      withoutFishSauce: names((item) => !/fish/i.test(item.allergens)),
+      withEgg: names((item) => /egg/i.test(item.allergens)),
+      withMilk: names((item) => /milk/i.test(item.allergens)),
+    };
+  }
+
+  /**
+   * Write the order in one short line for the model: its version, each person's
+   * plates and the subtotal. NoKey adds it to each new visitor message.
+   *
+   * :return: The note.
+   */
+  orderNote() {
+    const cart = this.cartState();
+    const now = App.vietnamTime(App.now());
+    if (!cart.lines.length) {
+      return `the visitor's order is empty (version ${cart.version}). Vietnam time ${now.time}.`;
+    }
+    const people = [];
+    for (const person of this.people()) {
+      const lines = [];
+      for (const line of cart.lines) {
+        if (line.person === person) {
+          lines.push(`${line.quantity} × ${line.name}`);
+        }
+      }
+      people.push(`${person || "no name"} pays ${App.money(this.personSubtotal(person))} for ${lines.join(", ")}`);
+    }
+    return `the visitor's order now (version ${cart.version}): ${people.join("; ")}. Subtotal ${cart.subtotal} before any delivery fee. Vietnam time ${now.time}.`;
   }
 
   /**

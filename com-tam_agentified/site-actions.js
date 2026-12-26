@@ -79,7 +79,7 @@ class SiteActions {
   static addToCartAction() {
     return {
       name: "add_to_cart",
-      description: "Call it only when the visitor asks. Adds dishes and drinks to the visible order, keeping the rest: one entry per item and person, all in one call for a whole group. Give each entry the person it is for, so the bill can be split. Returns the order with its new version, or ok false with a reason. Does not place the order.",
+      description: "Call it only when the visitor asks. Adds dishes and drinks to the visible order, keeping the rest: one entry per item and person, all in one call for a whole group. Add only the items the visitor named, in the quantities they gave. Give each entry the person it is for, so the bill can be split. Returns the order with its new version, or ok false with a reason. Does not place the order.",
       effect: "write",
       inputSchema: {
         type: "object",

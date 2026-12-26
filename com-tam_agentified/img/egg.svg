@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Fried egg">
+  <ellipse cx="60" cy="64" rx="50" ry="42" fill="#f3e3cf"/>
+  <ellipse cx="60" cy="60" rx="50" ry="42" fill="#fffaf2" stroke="#e6cfb2" stroke-width="2"/>
+  <path d="M34 60c-6-16 10-28 26-24 10-10 30-4 28 12 10 8 6 26-10 26-6 10-26 10-30 0-14 2-20-6-14-14z" fill="#ffffff" stroke="#f0e2cf" stroke-width="2"/>
+  <circle cx="62" cy="58" r="14" fill="#f5a524"/>
+  <circle cx="57" cy="53" r="4" fill="#ffd27a"/>
+</svg>

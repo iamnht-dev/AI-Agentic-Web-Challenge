@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Iced tea">
+  <ellipse cx="60" cy="104" rx="26" ry="5" fill="#ead8c1"/>
+  <path d="M32 24h56l-7 76c-1 4-4 6-8 6H47c-4 0-7-2-8-6z" fill="#fff7ea" stroke="#e6cfb2" stroke-width="2"/>
+  <path d="M35 44h50l-5 54c0 3-3 5-6 5H46c-3 0-6-2-6-5z" fill="#d99a3d"/>
+  <g fill="#fff3dc" stroke="#f1d7a9"><rect x="44" y="50" width="14" height="14" rx="3" transform="rotate(-10 51 57)"/><rect x="62" y="58" width="14" height="14" rx="3" transform="rotate(12 69 65)"/><rect x="50" y="72" width="13" height="13" rx="3" transform="rotate(4 56 78)"/></g>
+  <path d="M74 12l-6 40" stroke="#3f6b2f" stroke-width="4" stroke-linecap="round"/>
+</svg>

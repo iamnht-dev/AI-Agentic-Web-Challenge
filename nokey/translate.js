@@ -108,13 +108,27 @@ export class ToolPrompt {
    * :param tools: The function definitions from usableTools().
    * :return: The schema: a reply, or a list of calls to the given tools.
    */
+  static PLAN = {type: "string", maxLength: 120};
+
+  /**
+   * Build the JSON schema the model's answer must match. Every answer starts with a
+   * short plan and an explicit choice, "call a tool" or "reply", which small models make
+   * far more reliably than an implicit one. A reply names its language right before its
+   * text, which keeps small models in the visitor's language.
+   *
+   * :param tools: The function definitions from usableTools().
+   * :return: The schema.
+   */
   static answerSchema(tools) {
     const reply = {
       type: "object",
       properties: {
+        plan: ToolPrompt.PLAN,
+        next: {const: "reply"},
+        language: {type: "string", maxLength: 30},
         reply: {type: "string"},
       },
-      required: ["reply"],
+      required: ["plan", "next", "language", "reply"],
       additionalProperties: false,
     };
     if (tools.length === 0) {
@@ -137,6 +151,8 @@ export class ToolPrompt {
         {
           type: "object",
           properties: {
+            plan: ToolPrompt.PLAN,
+            next: {const: "call a tool"},
             tool_calls: {
               type: "array",
               minItems: 1,
@@ -144,7 +160,7 @@ export class ToolPrompt {
               items: calls.length === 1 ? calls[0] : {anyOf: calls},
             },
           },
-          required: ["tool_calls"],
+          required: ["plan", "next", "tool_calls"],
           additionalProperties: false,
         },
         reply,
@@ -179,13 +195,18 @@ export class ToolPrompt {
       return {};
     }
     const out = {};
+    const description = typeof schema.description === "string" ? schema.description : "";
+    // The grammar engine enforces an enum anyway, so the prompt leaves it out when the
+    // description already names every value, as a menu id's description does.
+    const spelledOut = Array.isArray(schema.enum) && description
+      && schema.enum.every((entry) => description.includes(String(entry)));
     for (const key of ["type", "enum", "minimum", "maximum", "maxItems"]) {
-      if (schema[key] !== undefined) {
+      if (schema[key] !== undefined && !(key === "enum" && spelledOut)) {
         out[key] = schema[key];
       }
     }
-    if (typeof schema.description === "string") {
-      out.description = ToolPrompt.cut(schema.description, ToolPrompt.MAX_DESCRIPTION_CHARS);
+    if (description) {
+      out.description = ToolPrompt.cut(description, spelledOut ? 1200 : ToolPrompt.MAX_DESCRIPTION_CHARS);
     }
     if (schema.properties && typeof schema.properties === "object") {
       out.properties = {};
@@ -219,15 +240,240 @@ export class ToolPrompt {
       }
       lines.push("");
     }
-    lines.push("HOW TO ANSWER. Answer with JSON only, in one of these shapes:");
+    lines.push("HOW TO ANSWER. Answer with JSON only, in one of these shapes. Start with \"plan\": a few words on what the visitor wants, then \"next\".");
     if (tools.length) {
-      lines.push(`{"tool_calls":[{"name":"<tool name>","arguments":{...}}]} to call tools. You may list up to ${ToolPrompt.MAX_CALLS} calls, such as one per person in a group. Their results come back in the next message.`);
+      lines.push(`{"plan":"<a few words>","next":"call a tool","tool_calls":[{"name":"<tool name>","arguments":{...}}]} when a tool must do or read something. Call a tool whenever the visitor asks you to do something, such as adding to the order or placing it: a reply alone does nothing. You may list up to ${ToolPrompt.MAX_CALLS} calls, such as one per person in a group. Their results come back in the next message.`);
     }
-    lines.push("{\"reply\":\"<text>\"} to answer the visitor, in short Markdown, in the visitor's language.");
+    lines.push("{\"plan\":\"<a few words>\",\"next\":\"reply\",\"language\":\"<the visitor's language>\",\"reply\":\"<text in that language>\"} to answer the visitor, in short Markdown.");
     if (tools.length) {
       lines.push("Call a tool first whenever you need a fact. Never put a fact in a reply that no tool result or the visitor gave you.");
     }
+    lines.push(ToolPrompt.LANGUAGE_RULE);
+    lines.push("LENGTH: keep each reply short: one to three sentences, or a short list.");
     return lines.join("\n");
+  }
+
+  /**
+   * The rule that keeps replies in the visitor's language. Small models drift to English
+   * when tool results are in English, so NoKey also repeats it after each tool result.
+   */
+  static LANGUAGE_RULE = "LANGUAGE: write every reply in the language of the visitor's latest message, whatever language that is (Vietnamese, English, French, Japanese, Korean, Chinese, Spanish, German, Thai, Indonesian and any other), even when tool results are in another language. Each visitor message ends with a tag that names its language. Keep names, such as dish names, as the tool results write them.";
+
+  /**
+   * The reminder added after tool results and after each visitor message. It names the
+   * language when the code can tell it, because small models follow "reply in French"
+   * far better than "reply in the visitor's language".
+   *
+   * :param visitor: The visitor's latest message.
+   * :param afterResult: True after tool results, where the model should usually reply.
+   * :return: The reminder.
+   */
+  static languageReminder(visitor, afterResult) {
+    const language = ToolPrompt.detectLanguage(visitor);
+    const target = language
+      ? `in ${language}`
+      : `in the same language as the visitor's message: "${ToolPrompt.plainText(visitor).slice(0, 60)}"`;
+    return afterResult
+      ? `(If these results answer the visitor, reply now, ${target}.)`
+      : `(Language of this message: ${language || "the same as the message above"}.)`;
+  }
+
+  /**
+   * Scripts that name their language, checked in order.
+   */
+  static SCRIPTS = [
+    // Kana and Hangul are only Japanese and Korean, so one letter is enough; Japanese
+    // also uses Chinese characters, so it is checked first.
+    [/[\u3040-\u30ff]/g, "Japanese", 1],
+    [/[\uac00-\ud7af\u1100-\u11ff]/g, "Korean", 1],
+    [/[\u4e00-\u9fff]/g, "Chinese", 2],
+    [/[\u0e00-\u0e7f]/g, "Thai", 2],
+    [/[\u0600-\u06ff]/g, "Arabic", 2],
+    [/[\u0590-\u05ff]/g, "Hebrew", 2],
+    [/[\u0900-\u097f]/g, "Hindi", 2],
+    [/[\u0400-\u04ff]/g, "Russian", 2],
+    [/[\u0370-\u03ff]/g, "Greek", 2],
+  ];
+
+  /**
+   * Common words of languages written in Latin letters.
+   */
+  static WORDS = {
+    Vietnamese: "không có cho tôi mình bạn món nào gì được và với là của nhé ạ đi muốn bao nhiêu mấy giờ đâu thế nhỉ ơi em anh chị cái này kia những các rồi chưa sao",
+    English: "the a an for and me my is are what which how when where who can i you to of with please do does have want add order some any it this that not",
+    French: "le la les des est sont quels quelles quel quelle je vous pour avec et une un du de plats qui que ou il y a pas voudrais combien est-ce",
+    Spanish: "el los las es son qué cuál cuáles para con y una un por quiero platos hay cuánto dónde no me gustaría tienen",
+    Portuguese: "o os as é são quais para com e uma um não você pratos quero tem quanto onde gostaria vocês",
+    German: "der die das ist sind welche für mit und ein eine ich nicht gerichte habt gibt es wie viel möchte bitte",
+    Italian: "il lo gli è sono quali per con e una piatti vorrei quanto dove avete ci sono",
+    Indonesian: "yang apa untuk dan saya tidak ada ini itu makanan mau berapa di mana bisa tolong",
+    Dutch: "de het een is zijn welke voor met en ik niet gerechten hoeveel waar graag",
+  };
+
+  /**
+   * Letters only Vietnamese uses among the languages above.
+   */
+  static VIETNAMESE_LETTERS = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/gi;
+
+  /**
+   * Tell which language a message is in, when the code can tell it with some confidence.
+   *
+   * Scripts decide at once. Latin text is scored by common words; Vietnamese letters count
+   * only a little, since dish names such as "cơm tấm" appear in messages in any language.
+   *
+   * :param text: The message.
+   * :return: The language's English name, or null when unsure.
+   */
+  static detectLanguage(text) {
+    const value = String(text ?? "");
+    for (const [pattern, name, least] of ToolPrompt.SCRIPTS) {
+      const found = value.match(pattern);
+      if (found && found.length >= least) {
+        // Ukrainian uses letters Russian does not.
+        if (name === "Russian" && /[іїєґ]/i.test(value)) {
+          return "Ukrainian";
+        }
+        return name;
+      }
+    }
+    const words = value.toLowerCase().match(/[\p{L}'-]+/gu) || [];
+    if (!words.length) {
+      return null;
+    }
+    const scores = {};
+    for (const [name, list] of Object.entries(ToolPrompt.WORDS)) {
+      const set = ToolPrompt.wordSets[name] || (ToolPrompt.wordSets[name] = new Set(list.split(" ")));
+      scores[name] = words.filter((word) => set.has(word)).length;
+    }
+    scores.Vietnamese += Math.min(1.5, (value.match(ToolPrompt.VIETNAMESE_LETTERS) || []).length * 0.1);
+    const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+    const [best, top] = ranked[0];
+    const second = ranked[1][1];
+    if (top >= 1 && top >= second + 1) {
+      return best;
+    }
+    return null;
+  }
+
+  static wordSets = {};
+
+  /**
+   * Collapse white space.
+   *
+   * :param text: The text.
+   * :return: The text on one line.
+   */
+  static plainText(text) {
+    return String(text ?? "").replace(/\s+/g, " ").trim();
+  }
+
+  /**
+   * Write a tool result compactly. JSON becomes indented "key: value" lines without
+   * quotes and braces, and empty values are left out: the model reads the same facts in
+   * fewer tokens, which makes every step faster. Text that is not JSON stays as it is.
+   *
+   * :param text: The tool result as the runtime sent it.
+   * :return: The compact text.
+   */
+  static compactResult(text) {
+    const raw = String(text ?? "");
+    const trimmed = raw.trim();
+    if (!/^[\[{]/.test(trimmed)) {
+      return raw;
+    }
+    let value = null;
+    try {
+      value = JSON.parse(trimmed);
+    } catch {
+      return raw;
+    }
+    const lines = [];
+    ToolPrompt.compactLines(value, "", lines);
+    return lines.join("\n");
+  }
+
+  /**
+   * Tell whether a value carries nothing.
+   *
+   * :param value: The value.
+   * :return: True for null, undefined, "", [] and {}.
+   */
+  static isEmpty(value) {
+    if (value === null || value === undefined || value === "") {
+      return true;
+    }
+    if (Array.isArray(value)) {
+      return value.length === 0;
+    }
+    return typeof value === "object" && Object.keys(value).length === 0;
+  }
+
+  /**
+   * Tell whether a value fits on one line: a scalar, or a list of scalars.
+   *
+   * :param value: The value.
+   * :return: True when it is inline.
+   */
+  static isInline(value) {
+    if (value === null || typeof value !== "object") {
+      return true;
+    }
+    return Array.isArray(value) && value.every((entry) => entry === null || typeof entry !== "object");
+  }
+
+  /**
+   * Write a scalar or a list of scalars on one line.
+   *
+   * :param value: The value.
+   * :return: The text.
+   */
+  static inline(value) {
+    return Array.isArray(value) ? value.map((entry) => String(entry)).join(", ") : String(value);
+  }
+
+  /**
+   * Add a value's lines.
+   *
+   * :param value: The value.
+   * :param indent: The indent for its lines.
+   * :param lines: The lines so far.
+   */
+  static compactLines(value, indent, lines) {
+    if (ToolPrompt.isInline(value)) {
+      lines.push(`${indent}${ToolPrompt.inline(value)}`);
+      return;
+    }
+    if (Array.isArray(value)) {
+      for (const entry of value) {
+        if (ToolPrompt.isInline(entry)) {
+          lines.push(`${indent}- ${ToolPrompt.inline(entry)}`);
+        } else if (!Array.isArray(entry) && Object.values(entry).every((field) => ToolPrompt.isInline(field))) {
+          // A flat record, such as a menu item, on one line.
+          const fields = [];
+          for (const [key, field] of Object.entries(entry)) {
+            if (!ToolPrompt.isEmpty(field)) {
+              fields.push(`${key}: ${ToolPrompt.inline(field)}`);
+            }
+          }
+          lines.push(`${indent}- ${fields.join("; ")}`);
+        } else {
+          lines.push(`${indent}-`);
+          ToolPrompt.compactLines(entry, `${indent}  `, lines);
+        }
+      }
+      return;
+    }
+    for (const [key, field] of Object.entries(value)) {
+      if (ToolPrompt.isEmpty(field)) {
+        continue;
+      }
+      if (ToolPrompt.isInline(field)) {
+        lines.push(`${indent}${key}: ${ToolPrompt.inline(field)}`);
+      } else {
+        lines.push(`${indent}${key}:`);
+        ToolPrompt.compactLines(field, `${indent}  `, lines);
+      }
+    }
   }
 
   /**
@@ -283,9 +529,11 @@ export class ToolPrompt {
    * :param messages: The request's messages.
    * :param tools: The function definitions from usableTools().
    * :param memory: A Map of the model's raw answers by AnswerMemory key, or undefined.
+   * :param noteFor: A function (visitor message's place, text) that returns a note from
+   *   the page to add to that message, or "", or undefined for none.
    * :return: The messages to send to the model.
    */
-  static messages(messages, tools, memory) {
+  static messages(messages, tools, memory, noteFor) {
     const names = new Map();
     const out = [];
     const push = (role, content) => {
@@ -298,7 +546,11 @@ export class ToolPrompt {
     };
     const extra = ToolPrompt.toolInstructions(tools);
     let system = false;
-    for (const message of messages || []) {
+    let visitor = "";
+    let visitorCount = 0;
+    const list = messages || [];
+    for (let index = 0; index < list.length; index += 1) {
+      const message = list[index];
       const role = message && message.role;
       if (role === "system" && !system && out.length === 0) {
         push("system", `${ToolPrompt.text(message.content)}\n\n${extra}`);
@@ -314,18 +566,30 @@ export class ToolPrompt {
             calls.push({name: fn.name, arguments: ToolPrompt.parsedArguments(fn.arguments)});
           }
           const raw = memory?.get(AnswerMemory.callKey(message.tool_calls[0].id));
-          push("assistant", raw ?? JSON.stringify({tool_calls: calls}));
+          push("assistant", raw ?? JSON.stringify({plan: "use a tool", next: "call a tool", tool_calls: calls}));
         } else {
           const text = ToolPrompt.text(message.content);
           const raw = memory?.get(AnswerMemory.replyKey(text));
-          push("assistant", raw ?? JSON.stringify({reply: text}));
+          push("assistant", raw ?? JSON.stringify({plan: "answer", next: "reply", language: ToolPrompt.detectLanguage(text) || "the visitor's", reply: text}));
         }
       } else if (role === "tool") {
         const name = names.get(message.tool_call_id) || message.name || "a tool";
-        const result = ToolPrompt.cut(ToolPrompt.text(message.content), ToolPrompt.MAX_RESULT_CHARS);
+        const result = ToolPrompt.cut(ToolPrompt.compactResult(ToolPrompt.text(message.content)), ToolPrompt.MAX_RESULT_CHARS);
         push("user", `Result of ${name}:\n${result}`);
+        const next = list[index + 1];
+        if (visitor && (!next || next.role !== "tool")) {
+          push("user", ToolPrompt.languageReminder(visitor, true));
+        }
       } else {
-        push("user", ToolPrompt.text(message.content));
+        visitor = ToolPrompt.text(message.content);
+        visitorCount += 1;
+        const note = noteFor ? noteFor(visitorCount, visitor) : "";
+        const parts = [visitor];
+        if (note) {
+          parts.push(`[From the page, not from the visitor: ${note}]`);
+        }
+        parts.push(ToolPrompt.languageReminder(visitor, false));
+        push("user", parts.join("\n\n"));
       }
     }
     if (!system) {
@@ -349,6 +613,56 @@ export class ToolPrompt {
       return `{${keys.map((key) => `${JSON.stringify(key)}:${ToolPrompt.canonical(value[key])}`).join(",")}}`;
     }
     return JSON.stringify(value);
+  }
+
+  /**
+   * Tell whether a conversation is the start of another, message for message.
+   *
+   * :param shorter: The messages that may be a prefix.
+   * :param longer: The messages to compare with.
+   * :return: True when every message of shorter is the same in longer, in place.
+   */
+  static isPrefix(shorter, longer) {
+    if (shorter.length > longer.length) {
+      return false;
+    }
+    for (let index = 0; index < shorter.length; index += 1) {
+      if (shorter[index].role !== longer[index].role || shorter[index].content !== longer[index].content) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Tell whether a visible history leaves out only tool steps of a full transcript:
+   * every visible message is in the transcript, in order, and both end the same.
+   * The runtime keeps only the visitor's messages and the final replies between
+   * messages, while the model's cache holds every step.
+   *
+   * :param visible: The history the runtime sent, without its newest message.
+   * :param transcript: Every message the model has seen since its cache was reset.
+   * :return: True when the transcript can stand in for the visible history.
+   */
+  static isCondensedFrom(visible, transcript) {
+    if (!visible.length || !transcript.length) {
+      return false;
+    }
+    const last = (list) => list[list.length - 1];
+    if (last(visible).role !== last(transcript).role || last(visible).content !== last(transcript).content) {
+      return false;
+    }
+    let at = 0;
+    for (const message of visible) {
+      while (at < transcript.length && (transcript[at].role !== message.role || transcript[at].content !== message.content)) {
+        at += 1;
+      }
+      if (at === transcript.length) {
+        return false;
+      }
+      at += 1;
+    }
+    return true;
   }
 
   /**
@@ -393,12 +707,12 @@ export class ToolPrompt {
    * :return: The reply's text, or the text as it is when it is not a cut-off reply.
    */
   static partialReply(text) {
-    const start = /^\s*\{\s*"reply"\s*:\s*"/.exec(text);
-    if (!start) {
+    const start = /(^|[^\\])"reply"\s*:\s*"/.exec(text);
+    if (!start || !/^\s*\{/.test(text)) {
       return text;
     }
     // Drop a half-written escape at the very end, then close the string and read it.
-    const body = text.slice(start[0].length).replace(/\\u[0-9a-fA-F]{0,3}$|\\$/, "");
+    const body = text.slice(start.index + start[0].length).replace(/\\u[0-9a-fA-F]{0,3}$|\\$/, "");
     try {
       return `${JSON.parse(`"${body}"`)}…`;
     } catch {
@@ -438,6 +752,82 @@ export class ToolPrompt {
       return {kind: "reply", text: value.reply};
     }
     return {kind: "reply", text: text};
+  }
+}
+
+/**
+ * Reads a reply's text while the model is still writing its JSON, so the visitor sees
+ * the first words at once instead of after the whole answer.
+ */
+export class ReplyStream {
+  constructor() {
+    // null until the answer's shape is known, then "reply", "calls", "other" or "done".
+    this.mode = null;
+    this.start = 0;
+    this.position = 0;
+  }
+
+  /**
+   * Read what the model has written so far.
+   *
+   * :param raw: All of the model's text so far.
+   * :return: The reply text that is new since the last call; "" when there is none.
+   */
+  feed(raw) {
+    const text = raw.replace(/^\s*<think>[\s\S]*?<\/think>\s*/, "");
+    if (/^\s*<think>/.test(text)) {
+      return "";
+    }
+    if (this.mode === null) {
+      if (/(^|[^\\])"tool_calls"\s*:/.test(text)) {
+        this.mode = "calls";
+      } else {
+        const reply = /(^|[^\\])"reply"\s*:\s*"/.exec(text);
+        if (reply) {
+          this.mode = "reply";
+          this.start = reply.index + reply[0].length;
+          this.position = this.start;
+        } else if (text.trim().length > 400) {
+          this.mode = "other";
+        }
+      }
+    }
+    if (this.mode !== "reply") {
+      return "";
+    }
+    const escapes = {n: "\n", t: "\t", r: "\r", b: "\b", f: "\f", "\"": "\"", "\\": "\\", "/": "/"};
+    let out = "";
+    let at = this.position;
+    while (at < text.length) {
+      const char = text[at];
+      if (char === "\"") {
+        this.mode = "done";
+        break;
+      }
+      if (char !== "\\") {
+        out += char;
+        at += 1;
+        continue;
+      }
+      // An escape: wait until it is complete.
+      const next = text[at + 1];
+      if (next === undefined) {
+        break;
+      }
+      if (next === "u") {
+        const hex = text.slice(at + 2, at + 6);
+        if (hex.length < 4) {
+          break;
+        }
+        out += String.fromCharCode(parseInt(hex, 16));
+        at += 6;
+      } else {
+        out += escapes[next] ?? next;
+        at += 2;
+      }
+    }
+    this.position = at;
+    return out;
   }
 }
 
@@ -528,8 +918,17 @@ export class EventStream {
    * :param usage: Token counts to report, or null.
    * :return: The events, ending with [DONE].
    */
-  static encode(answer, model, id, usage) {
-    const chunk = (delta, finish) => ({
+  /**
+   * Write one chunk event.
+   *
+   * :param id: The completion id.
+   * :param model: The model name to report.
+   * :param delta: The chunk's delta.
+   * :param finish: The finish reason, or null.
+   * :return: The event line.
+   */
+  static chunk(id, model, delta, finish) {
+    return EventStream.event({
       id: id,
       object: "chat.completion.chunk",
       model: model,
@@ -541,36 +940,74 @@ export class EventStream {
         },
       ],
     });
+  }
+
+  /**
+   * Write a piece of reply text as events.
+   *
+   * :param id: The completion id.
+   * :param model: The model name.
+   * :param text: The text.
+   * :return: The events.
+   */
+  static text(id, model, text) {
     const events = [];
-    if (answer.kind === "calls") {
-      for (let index = 0; index < answer.calls.length; index += 1) {
-        const call = answer.calls[index];
-        events.push(EventStream.event(chunk({
-          tool_calls: [
-            {
-              index: index,
-              id: EventStream.callId(id, index),
-              type: "function",
-              function: {
-                name: call.name,
-                arguments: JSON.stringify(call.arguments),
-              },
-            },
-          ],
-        }, null)));
-      }
-      events.push(EventStream.event(chunk({}, "tool_calls")));
-    } else {
-      const text = answer.text;
-      for (let start = 0; start < text.length; start += EventStream.PIECE) {
-        events.push(EventStream.event(chunk({content: text.slice(start, start + EventStream.PIECE)}, null)));
-      }
-      events.push(EventStream.event(chunk({}, "stop")));
+    for (let start = 0; start < text.length; start += EventStream.PIECE) {
+      events.push(EventStream.chunk(id, model, {content: text.slice(start, start + EventStream.PIECE)}, null));
     }
+    return events;
+  }
+
+  /**
+   * Write tool calls as events.
+   *
+   * :param id: The completion id.
+   * :param model: The model name.
+   * :param calls: The calls, as [{name, arguments}].
+   * :return: The events.
+   */
+  static calls(id, model, calls) {
+    const events = [];
+    for (let index = 0; index < calls.length; index += 1) {
+      events.push(EventStream.chunk(id, model, {
+        tool_calls: [
+          {
+            index: index,
+            id: EventStream.callId(id, index),
+            type: "function",
+            function: {
+              name: calls[index].name,
+              arguments: JSON.stringify(calls[index].arguments),
+            },
+          },
+        ],
+      }, null));
+    }
+    return events;
+  }
+
+  /**
+   * Write the events that end an answer: its finish reason, its usage, and [DONE].
+   *
+   * :param id: The completion id.
+   * :param model: The model name.
+   * :param kind: "calls" or "reply".
+   * :param usage: Token counts, or null.
+   * :return: The events.
+   */
+  static end(id, model, kind, usage) {
+    const events = [EventStream.chunk(id, model, {}, kind === "calls" ? "tool_calls" : "stop")];
     if (usage) {
       events.push(EventStream.event({id: id, object: "chat.completion.chunk", model: model, choices: [], usage: usage}));
     }
     events.push("data: [DONE]\n\n");
     return events;
+  }
+
+  static encode(answer, model, id, usage) {
+    const body = answer.kind === "calls"
+      ? EventStream.calls(id, model, answer.calls)
+      : EventStream.text(id, model, answer.text);
+    return [...body, ...EventStream.end(id, model, answer.kind, usage)];
   }
 }

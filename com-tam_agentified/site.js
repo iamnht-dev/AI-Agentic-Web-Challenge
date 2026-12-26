@@ -4,10 +4,10 @@
 // reviewDetails() below uses App, the class the page script exports. This is the URL
 // index.html loads it from, so both share the one page object.
 import { App } from "./script.js";
-import { ChatFollow } from "./chat-follow.js";
 // NoKey answers the default router's requests with a model in this browser, so a
 // visitor can chat with no key. It must be installed before the runtime boots.
 import { NoKey } from "./nokey/nokey.js";
+import { ChatPanel } from "./chat-panel.js";
 
 /**
  * Boots the browser runtime in the page's assistant section.
@@ -20,7 +20,7 @@ export class AssistantMount {
   /**
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
-  static GREETING = "Xin chào! I can tell you about our broken rice plates, allergens and opening hours, build an order for you or your whole group, and place a demo order with the bill split by person. Hỏi bằng tiếng Việt cũng được.";
+  static GREETING = "Xin chào! I'm Cô Ba. Ask me in any language about our dishes, allergens and opening hours, or tell me what everyone in your group wants: I'll fill the order and split the bill.";
 
   /**
    * The confirmation dialog's words for each irreversible action. Name each button after
@@ -55,11 +55,10 @@ export class AssistantMount {
       booted.engine.onActionConfirm = AssistantMount.review;
       AssistantMount.defaultConsent = booted.engine.onConsent;
       booted.engine.onConsent = AssistantMount.consent;
-      // The chat grows with the page, so the page scrolls to show new messages.
-      ChatFollow.start(document.querySelector("#agent-app"));
+      ChatPanel.chatReady();
       const needsKey = AssistantMount.needsKey(booted.engine);
       status.textContent = needsKey
-        ? "Assistant needs your AI provider key. Add it in AI model settings below."
+        ? "Assistant needs your AI provider key. Add it in AI model settings."
         : "Assistant connected to this page.";
       if (!needsKey) {
         AssistantMount.greet();
@@ -328,6 +327,20 @@ export class AssistantMount {
 
 // Boot only in a browser. Node tests import this file to check the dialog's words.
 if (typeof window !== "undefined") {
-  NoKey.install();
+  ChatPanel.start();
+  NoKey.install({
+    mount: "#nokey-mount",
+    prime: new URL("./nokey-prime.json", import.meta.url).href,
+    // The menu and the restaurant's facts do not change during a visit, so the model
+    // reads them while the page loads. The order is left out: it changes.
+    readAhead: async () => ({
+      tool: "website_get_restaurant_state",
+      note: "the menu and the restaurant's facts; the order is not included, so read the tool again for the order and its version",
+      result: App.staticFacts(),
+    }),
+    // What changes, the order and the time, comes with each new message instead.
+    contextNote: () => App.page.orderNote(),
+  });
+  NoKey.renderSettings(document.querySelector("#nokey-settings"));
   await AssistantMount.start();
 }

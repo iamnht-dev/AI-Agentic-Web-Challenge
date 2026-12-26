@@ -3,41 +3,71 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Cơm Tấm Cô Ba: Saigon broken rice plates for pickup or delivery, with group orders split by person. A fictional demo restaurant.">
-    <title>Cơm Tấm Cô Ba · Saigon broken rice</title>
+    <meta name="description" content="Cơm Tấm Cô Ba: Saigon broken rice for pickup or delivery. Chat with Cô Ba in any language, with an AI that runs on your own device: no key, nothing sent. A fictional demo restaurant.">
+    <meta name="theme-color" content="#b42318">
+    <title>Cơm Tấm Cô Ba · Saigon broken rice · Chat in any language</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="fonts/fonts.css">
     <link rel="stylesheet" href="styles.css">
     <script type="module" src="script.js"></script>
     <script type="module" src="site.js"></script>
   </head>
   <body>
-    <header>
-      <a class="brand" href="#">Cơm Tấm <span>Cô Ba</span></a>
-      <nav aria-label="Main navigation"><a href="#menu">Menu</a><a href="#cart">Your order</a><a href="#visit">Find us</a><a href="#assistant">Ask Cô Ba</a></nav>
+    <a class="skip-link" href="#menu">Skip to the menu</a>
+    <header class="site-header">
+      <a class="brand" href="#top" aria-label="Cơm Tấm Cô Ba, home">
+        <img src="favicon.svg" alt="" width="36" height="36">
+        <span>Cơm Tấm <em>Cô Ba</em></span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="#menu">Menu</a>
+        <a href="#cart">Your order</a>
+        <a href="#visit">Find us</a>
+      </nav>
+      <button type="button" class="btn btn-primary btn-small js-open-chat" aria-controls="assistant">Ask Cô Ba</button>
     </header>
-    <main>
-      <section class="intro" aria-labelledby="welcome">
-        <p class="eyebrow">Saigon broken rice · since forever</p>
-        <h1 id="welcome">Charcoal-grilled pork chop.<br>Rice, the Saigon way.</h1>
-        <p>Order for yourself, or for the whole group: put each plate under a name and we split the bill for you.</p>
-        <p id="demo-note" class="demo-note">Developer demo: Cơm Tấm Cô Ba is a fictional restaurant. Orders are simulated, with no payment, cooking or delivery.</p>
+
+    <main id="top">
+      <section class="hero" aria-labelledby="welcome">
+        <div class="hero-text">
+          <p class="eyebrow">Saigon broken rice · District 3</p>
+          <h1 id="welcome">Charcoal-grilled pork chop, <span>the Saigon way.</span></h1>
+          <p class="hero-lead">Order for yourself or the whole group. Just tell Cô Ba what everyone wants, in any language, and she fills the order and splits the bill.</p>
+          <div class="hero-actions">
+            <button type="button" class="btn btn-primary js-open-chat" aria-controls="assistant">Order by chatting</button>
+            <a class="btn btn-ghost" href="#menu">See the menu</a>
+          </div>
+          <ul class="hero-points" aria-label="Why chat with Cô Ba">
+            <li><strong>Any language</strong><span>Tiếng Việt, English, Français, 日本語…</span></li>
+            <li><strong>Group orders</strong><span>One message, the bill split by person</span></li>
+            <li><strong>Private</strong><span>The AI runs on your device: no key, nothing sent</span></li>
+          </ul>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <img src="img/plate-rice.svg" alt="" width="420" height="420">
+        </div>
       </section>
+      <p id="demo-note" class="demo-note">Developer demo: Cơm Tấm Cô Ba is a fictional restaurant. Orders are simulated, with no payment, cooking or delivery.</p>
+
       <div class="ordering-layout">
-        <section id="menu" aria-labelledby="menu-heading">
-          <h2 id="menu-heading">Our menu</h2>
-          <p id="price-note">Prices are in Vietnamese đồng (₫) and include VAT. Every rice plate comes with pickled vegetables and scallion oil.</p>
-          <p id="kitchen-note">Our dressing is made with fish sauce, except on the vegetarian plate, which uses soy sauce. Only the lemongrass chili pork chop is spicy; ask for fresh chili on the side for anything else. Everything is cooked in one kitchen, so we can't promise a dish is free of traces of other allergens.</p>
+        <section id="menu" class="menu" aria-labelledby="menu-heading">
+          <div class="section-head">
+            <h2 id="menu-heading">Our menu</h2>
+            <p id="price-note">Prices are in Vietnamese đồng (₫) and include VAT. Every rice plate comes with pickled vegetables and scallion oil.</p>
+          </div>
+          <p id="kitchen-note" class="note">Our dressing is made with fish sauce, except on the vegetarian plate, which uses soy sauce. Only the lemongrass chili pork chop is spicy; ask for fresh chili on the side for anything else. Everything is cooked in one kitchen, so we can't promise a dish is free of traces of other allergens.</p>
           <div class="person-picker">
-            <label for="person-name">Who is this for? <small>(optional, for group orders)</small></label>
+            <label for="person-name">Who is this for? <small>Optional, for group orders</small></label>
             <input id="person-name" name="personName" maxlength="30" placeholder="e.g. Minh" autocomplete="off">
           </div>
           <p id="group-note" class="note">Group orders: type a name above before you tap Add, and each plate goes under that person. The bill is split by person, and a delivery fee is shared equally.</p>
           <div id="menu-items" class="menu-items"></div>
           <noscript>Please enable JavaScript to view the menu and place a demo order.</noscript>
         </section>
-        <section id="cart" class="cart" aria-labelledby="cart-heading">
+
+        <aside id="cart" class="cart" aria-labelledby="cart-heading">
           <h2 id="cart-heading">Your order</h2>
-          <p id="empty-cart">Your order is empty. Add a plate to get started.</p>
+          <p id="empty-cart" class="empty-cart">Your order is empty. Add a plate, or ask Cô Ba.</p>
           <ul id="cart-items" class="cart-items"></ul>
           <p class="total">Subtotal <strong id="cart-total">0 ₫</strong></p>
           <form id="checkout-form">
@@ -58,19 +88,26 @@
               <textarea id="address" name="address" autocomplete="street-address" rows="3" maxlength="300" disabled></textarea>
             </div>
             <p id="delivery-note" class="note">We deliver up to 4 km away: 10.000 ₫ under 2 km, 20.000 ₫ from 2 to 4 km, and free for orders from 300.000 ₫.</p>
-            <label for="order-day">Day</label>
-            <select id="order-day" name="orderDay">
-              <option value="today">Today</option>
-              <option value="tomorrow">Tomorrow</option>
-            </select>
-            <label for="order-time">Time</label>
-            <input id="order-time" name="orderTime" type="time" min="06:00" max="20:30">
-            <small id="order-time-note">Leave blank for as soon as possible today (about 20 minutes). Times are Vietnam time, 06:00 to 20:30.</small>
+            <div class="form-row">
+              <div>
+                <label for="order-day">Day</label>
+                <select id="order-day" name="orderDay">
+                  <option value="today">Today</option>
+                  <option value="tomorrow">Tomorrow</option>
+                </select>
+              </div>
+              <div>
+                <label for="order-time">Time</label>
+                <input id="order-time" name="orderTime" type="time" min="06:00" max="20:30">
+              </div>
+            </div>
+            <small id="order-time-note">Leave the time blank for as soon as possible today (about 20 minutes). Vietnam time, 06:00 to 20:30.</small>
             <p id="payment-note" class="note">Pay cash on pickup or delivery. We don't take cards, transfers or discount codes.</p>
-            <button id="place-order" type="submit" disabled>Place demo order</button>
+            <button id="place-order" class="btn btn-primary" type="submit" disabled>Place demo order</button>
           </form>
-        </section>
+        </aside>
       </div>
+
       <p id="cart-status" class="visually-hidden" role="status"></p>
       <section id="confirmation" class="confirmation" aria-labelledby="confirmation-heading" tabindex="-1" hidden>
         <p class="eyebrow">Cảm ơn! Thank you</p>
@@ -79,31 +116,63 @@
         <h3>Who pays what</h3>
         <ul id="order-split"></ul>
         <p id="order-total"></p>
-        <p>This confirmation is simulated. Refreshing the page clears it.</p>
+        <p class="note">This confirmation is simulated. Refreshing the page clears it.</p>
       </section>
+
       <section id="visit" class="visit" aria-labelledby="visit-heading">
         <h2 id="visit-heading">Find us</h2>
         <p id="visit-note">We're at 12 Hẻm Hoa Mai, District 3, Ho Chi Minh City (a fictional address). Call or Zalo us on 0900 000 123 (a demo number).</p>
         <p id="opening-hours">Open every day, 6:00 to 21:00 Vietnam time. The last pickup or delivery is at 20:30.</p>
       </section>
-      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
-        <h2 id="assistant-heading">Ask Cô Ba</h2>
-        <p>Ask about our dishes, allergens and opening hours in English or Vietnamese, or tell the assistant what everyone in your group wants. It fills the order by person and places a demo order with the bill split for you.</p>
-        <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens.</p>
-        <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
-        <div id="agent-app">
-          <div data-ns-slot="header"></div>
-          <div class="assistant-tools">
-            <div data-ns-slot="agents"></div>
-            <details class="assistant-settings">
-              <summary>⚙ AI model settings</summary>
-              <div data-ns-slot="settings"></div>
-            </details>
-          </div>
-          <div data-ns-slot="chat"></div>
-        </div>
-      </section>
     </main>
-    <footer>Cơm Tấm Cô Ba · a fictional restaurant · An example for the Open Agentic Web</footer>
+
+    <footer class="site-footer">Cơm Tấm Cô Ba · a fictional restaurant · An example for the Open Agentic Web, with an assistant that runs on your device</footer>
+
+    <button id="chat-launcher" class="chat-launcher" type="button" aria-controls="assistant" aria-expanded="false" aria-label="Chat with Cô Ba">
+      <span class="chat-launcher-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.2-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>
+      </span>
+      <span class="chat-launcher-label">Ask Cô Ba</span>
+      <span class="chat-launcher-dot" aria-hidden="true"></span>
+    </button>
+
+    <section id="assistant" class="chat-panel" role="dialog" aria-modal="false" aria-labelledby="assistant-heading" aria-describedby="chat-description" hidden>
+      <header class="chat-head">
+        <img class="chat-avatar" src="img/avatar.svg" alt="" width="44" height="44">
+        <div class="chat-title">
+          <h2 id="assistant-heading">Ask Cô Ba</h2>
+          <p id="chat-subtitle" class="chat-subtitle"><span class="chat-subtitle-dot" aria-hidden="true"></span><span id="chat-subtitle-text">Ask in any language</span></p>
+        </div>
+        <button type="button" id="chat-settings-button" class="chat-icon-button" aria-controls="chat-settings" aria-expanded="false" aria-label="Settings">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+        <button type="button" id="chat-close" class="chat-icon-button" aria-label="Close the chat">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <p id="chat-description" class="visually-hidden">Ask about our dishes, allergens and opening hours in any language, or tell Cô Ba what everyone in your group wants. She fills the order by person and places a demo order with the bill split for you.</p>
+      <div id="nokey-mount" class="chat-nokey"></div>
+      <p id="assistant-status" class="visually-hidden" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app" class="chat-app">
+        <div data-ns-slot="header"></div>
+        <div id="chat-settings" class="chat-settings" hidden>
+          <h3>On-device AI</h3>
+          <div id="nokey-settings"></div>
+          <p class="assistant-note">With the on-device AI, your messages stay on this device. With your own key, they go to the AI provider you choose. You confirm anything that cannot be undone before it happens.</p>
+          <details class="assistant-settings">
+            <summary>⚙ AI model settings: use your own API key instead</summary>
+            <div data-ns-slot="settings"></div>
+          </details>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div id="chat-suggestions" class="chat-suggestions" role="group" aria-label="Try asking">
+          <button type="button" class="chip">Món nào không cay?</button>
+          <button type="button" class="chip">A sườn bì chả for Minh and a vegetarian plate for Lan</button>
+          <button type="button" class="chip">Quels plats sont végétariens ?</button>
+          <button type="button" class="chip">営業時間は？</button>
+        </div>
+        <div data-ns-slot="chat"></div>
+      </div>
+    </section>
   </body>
 </html>
