@@ -287,9 +287,13 @@ class AgentifiedSiteTest {
       kind: "action",
       action: AgentifiedSiteTest.ref(registry, WRITE_ACTION),
       arguments: {
-        id: "suon",
-        quantity: 1,
-        person: "Lan",
+        items: [
+          {
+            id: "suon",
+            quantity: 1,
+            person: "Lan",
+          },
+        ],
       },
     });
     await registry.execute(plan, AgentifiedSiteTest.approve, "test-arrange");
@@ -587,9 +591,22 @@ class AgentifiedSiteTest {
     const before = await AgentifiedSiteTest.readState(registry);
     AgentifiedSiteTest.clearFocus();
     const receipt = await dispatchToolCall(ctx, entry, {
-      id: "suon-bi-cha",
-      quantity: 2,
-      person: "  Minh ",
+      items: [
+        {
+          id: "suon-bi-cha",
+          quantity: 1,
+          person: "  Minh ",
+        },
+        {
+          id: "suon-bi-cha",
+          quantity: 1,
+          person: "Minh",
+        },
+        {
+          id: "tra-da",
+          quantity: 2,
+        },
+      ],
     }, null, []);
     assert.equal(receipt.status, "succeeded");
     assert.notEqual(receipt.result.ok, false, receipt.result.reason);
@@ -600,11 +617,17 @@ class AgentifiedSiteTest {
     const added = after.cart.lines.find((line) => line.id === "suon-bi-cha" && line.person === "Minh");
     assert.equal(added.quantity, 2);
     assert.equal(added.lineTotal, App.money(120000));
-    assert.equal(after.cart.version, before.cart.version + 1);
     assert.equal(document.getElementById("cart-total").textContent, after.cart.subtotal);
+    assert.equal(after.cart.lines.find((line) => line.id === "tra-da" && line.person === "").quantity, 2);
+    // One call is one change, however many lines it adds.
+    assert.equal(after.cart.version, before.cart.version + 1);
     await assert.rejects(dispatchToolCall(ctx, entry, {
-      id: "no-such-id",
-      quantity: 1,
+      items: [
+        {
+          id: "no-such-id",
+          quantity: 1,
+        },
+      ],
     }, null, []), /Invalid arguments/);
     assert.deepEqual(await AgentifiedSiteTest.readState(registry), after);
   }
@@ -834,8 +857,12 @@ class AgentifiedSiteTest {
         kind: "action",
         action: AgentifiedSiteTest.ref(registry, WRITE_ACTION),
         arguments: {
-          id: "tra-da",
-          quantity: 1,
+          items: [
+            {
+              id: "tra-da",
+              quantity: 1,
+            },
+          ],
         },
       }),
       ...registry.prepare({

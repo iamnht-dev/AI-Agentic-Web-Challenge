@@ -57,35 +57,63 @@ class SiteActions {
   }
 
   /**
-   * Describe the write that adds a dish or drink to the order.
+   * Describe each menu id with the dish's names, so a model can pick the right id
+   * without reading the menu first. Small models that run in the browser need this.
+   *
+   * :return: The id description.
+   */
+  static idDescription() {
+    const names = [];
+    for (const item of App.MENU) {
+      names.push(`${item.id} = ${item.name} (${item.english})`);
+    }
+    return `Menu id: ${names.join("; ")}.`;
+  }
+
+  /**
+   * Describe the write that adds dishes and drinks to the order, for one person or a
+   * whole group in one call.
    *
    * :return: The action definition.
    */
   static addToCartAction() {
     return {
       name: "add_to_cart",
-      description: "Call it only when the visitor asks, with an id from website_get_restaurant_state. Adds a quantity of one item to the visible order, keeping the rest. For a group order, give the person it is for, so the bill can be split. Returns the order with its new version, or ok false with a reason. Does not place the order.",
+      description: "Call it only when the visitor asks. Adds dishes and drinks to the visible order, keeping the rest: one entry per item and person, all in one call for a whole group. Give each entry the person it is for, so the bill can be split. Returns the order with its new version, or ok false with a reason. Does not place the order.",
       effect: "write",
       inputSchema: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "quantity"],
+        required: ["items"],
         properties: {
-          id: {
-            type: "string",
-            enum: App.page.catalogIds(),
-            description: "Menu id from website_get_restaurant_state.",
-          },
-          quantity: {
-            type: "integer",
-            minimum: 1,
-            maximum: App.QUANTITY_MAX,
-            description: "How many to add.",
-          },
-          person: {
-            type: "string",
-            maxLength: App.PERSON_MAX,
-            description: "Who in the group it is for, such as \"Minh\". Leave it out when the visitor names nobody.",
+          items: {
+            type: "array",
+            minItems: 1,
+            maxItems: 40,
+            description: "One entry per item and person.",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["id", "quantity"],
+              properties: {
+                id: {
+                  type: "string",
+                  enum: App.page.catalogIds(),
+                  description: SiteActions.idDescription(),
+                },
+                quantity: {
+                  type: "integer",
+                  minimum: 1,
+                  maximum: App.QUANTITY_MAX,
+                  description: "How many to add.",
+                },
+                person: {
+                  type: "string",
+                  maxLength: App.PERSON_MAX,
+                  description: "Who in the group it is for, such as \"Minh\". For the visitor, the name they give for themself. Leave it out when nobody is named.",
+                },
+              },
+            },
           },
         },
       },
@@ -94,13 +122,13 @@ class SiteActions {
   }
 
   /**
-   * Add an item through the page's own cart operation.
+   * Add the items through the page's own cart operation.
    *
-   * :param args: The validated arguments with id, quantity and an optional person.
+   * :param args: The validated arguments with items.
    * :return: The updated order, or a refusal.
    */
   static addToCart(args) {
-    return App.page.addItem(args.id, args.quantity, args.person);
+    return App.page.addItems(args.items);
   }
 
   /**

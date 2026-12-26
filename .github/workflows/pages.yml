@@ -24,8 +24,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run the site's tests
-        run: node --test "com-tam_agentified/tests/*.test.mjs"
+      - name: Run the site's and NoKey's tests
+        run: node --test "com-tam_agentified/tests/*.test.mjs" "nokey/tests/*.test.mjs"
+      - name: Check the site's copy of NoKey is up to date
+        run: |
+          for f in nokey.js translate.js worker.js vendor/web-llm.js; do
+            cmp "nokey/$f" "com-tam_agentified/nokey/$f"
+          done
 
   deploy:
     needs: test

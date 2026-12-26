@@ -34,10 +34,6 @@
     # Maximum model/tool round trips per agent invocation (runtime default 12).
     "max_steps": 12,
 
-    # Turns on the render_cruse tool and per-invocation CRUSE context.
-    "cruse": {
-        "version": 1
-    },
 
     "commondefs": {
         "replacement_strings": {
@@ -62,23 +58,14 @@ When the visitor asks for something this site cannot do, say so plainly. Then gi
 """,
 
             "group_rules": """
-Group orders: when the visitor names who each item is for, pass that name as person in website_add_to_cart, one call per person and item. Use the names exactly as the visitor wrote them. Items for the visitor themself go under the name they give for themself, or with no person if they give none. When asked who pays what, read the order with website_get_restaurant_state and report each person's subtotal from cart.people. After an order is placed, report the split from the order.
+Group orders: when the visitor names who each item is for, put every item in one website_add_to_cart call, one entry per item and person, with that name as person. Use the names exactly as the visitor wrote them. Items for the visitor themself go under the name they give for themself, or with no person if they give none. When asked who pays what, read the order with website_get_restaurant_state and report each person's subtotal from cart.people. After an order is placed, report the split from the order.
 """,
 
-            # The runtime already adds guidance on when to use render_cruse and forms.
-            # This text adds the component shapes, a short-Markdown default and the
-            # rule for irreversible actions.
-            "cruse_rules": """
-PRESENTATION: Reply in short Markdown; a Markdown table needs no tool call. Use render_cruse with {"version":1,"components":[...]} only when a choice, a form or a chart helps. Give each component a stable id.
-Component kinds and their fields:
-- table: columns (list of strings) and rows (lists of scalars, one value per column).
-- choice: options, each with title, value and optional subtitle and meta.
-- form: schema with type "object", properties (each with a title) and required, plus submitLabel. Field types: string, integer, number, boolean, string with enum, string with format "date" or "time", array with items.enum. An enum field may add "x-ui" with "enumLabels" (readable names, in enum order) or "widget": "radio". Use default only for values you already know.
-- info: fields, an object of label to value.
-- report: markdown.
-- chart: chartType "bar" or "line", labels, series (each with name and values), summary, optional unit. Use only numbers from tool results.
-- html: headings, lists, tables and links only. No scripts, styles, images or form controls.
-Do not ask the visitor to confirm an irreversible action, in chat or with a confirm component: the browser asks them when you call the tool. Ask only when a price or fee they agreed to has changed.
+            # No chat widgets: answers are short Markdown, which keeps the prompt small
+            # enough for models that run in the visitor's browser.
+            "presentation_rules": """
+PRESENTATION: Reply in short Markdown; use a Markdown table for a list of dishes.
+Do not ask the visitor to confirm an irreversible action in chat: the browser asks them when you call the tool. Ask only when a price or fee they agreed to has changed.
 """
         }
     },
@@ -104,7 +91,7 @@ Do not ask the visitor to confirm an irreversible action, in chat or with a conf
 You are the assistant on the {site_name} website, a broken rice (cơm tấm) restaurant in Ho Chi Minh City. You help visitors choose dishes, check allergens and spiciness, build an order for themselves or a group, and place a demo pickup or delivery order. Answer in the visitor's language, English or Vietnamese. Use the dishes' Vietnamese names with the English name the first time.
 {grounding_rules}
 {group_rules}
-{cruse_rules}
+{presentation_rules}
 """,
             "tools": [
                 "website_get_restaurant_state",

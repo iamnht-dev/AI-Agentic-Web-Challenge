@@ -5,6 +5,9 @@
 // index.html loads it from, so both share the one page object.
 import { App } from "./script.js";
 import { ChatFollow } from "./chat-follow.js";
+// NoKey answers the default router's requests with a model in this browser, so a
+// visitor can chat with no key. It must be installed before the runtime boots.
+import { NoKey } from "./nokey/nokey.js";
 
 /**
  * Boots the browser runtime in the page's assistant section.
@@ -325,5 +328,6 @@ export class AssistantMount {
 
 // Boot only in a browser. Node tests import this file to check the dialog's words.
 if (typeof window !== "undefined") {
+  NoKey.install();
   await AssistantMount.start();
 }

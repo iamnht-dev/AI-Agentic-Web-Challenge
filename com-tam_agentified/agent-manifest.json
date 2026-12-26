@@ -21,9 +21,11 @@
     }
   ],
   "llm_router": {
-    "base_url": "https://api.otari.ai/api/v1",
+    "base_url": "./nokey/v1",
+    "publisher_funded": true,
     "mock": false,
-    "byok_router": "https://api.otari.ai/api/v1"
+    "byok_router": "https://api.otari.ai/api/v1",
+    "note": "The default router is NoKey: a model that runs in the visitor's own browser with WebGPU, after the visitor agrees to download it. No key, no server, no cost. A visitor who adds their own key uses byok_router instead."
   },
   "allowed_peers": [],
   "peer_policy": {

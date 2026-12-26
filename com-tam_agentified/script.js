@@ -646,6 +646,42 @@ export class App {
   }
 
   /**
+   * Add several items at once, each for a person, keeping the rest of the cart. A whole
+   * group's order goes in with one call. Every line is checked before any changes, and
+   * lines for the same item and person add up.
+   *
+   * :param items: A list of {id, quantity, person}; person is optional.
+   * :return: {ok: true, cart} with the new version, or a refusal.
+   */
+  addItems(items) {
+    if (!Array.isArray(items) || items.length === 0) {
+      return App.refusal("Name at least one dish or drink.", "items");
+    }
+    const totals = new Map();
+    for (const item of items) {
+      if (!item || App.findItem(item.id) === null) {
+        return App.refusal(`The menu has no item with the id "${item ? item.id : ""}".`, "id");
+      }
+      if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+        return App.refusal("Add at least one of each item, as a whole number.", "quantity");
+      }
+      const person = App.cleanPerson(item.person);
+      if (person === null) {
+        return App.refusal(`Give each person's name as text of at most ${App.PERSON_MAX} characters.`, "person");
+      }
+      const key = `${item.id}\u0000${person}`;
+      const line = totals.get(key) || {
+        id: item.id,
+        person: person,
+        quantity: this.quantityOf(item.id, person),
+      };
+      line.quantity += item.quantity;
+      totals.set(key, line);
+    }
+    return this.setQuantities(Array.from(totals.values()));
+  }
+
+  /**
    * Handle a menu Add button: add one for the person in the "Who is this for?" field.
    *
    * :param id: The menu id.
