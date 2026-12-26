@@ -3,6 +3,8 @@
 // panel's chat; this file opens, closes and labels it. When the AI can't answer yet, or
 // can't run on this device, the suggestions get answers from the page's own data.
 import { App } from "./script.js";
+import { Answers } from "./answers.js";
+import { EnterKey } from "./runtime/enter-key.js";
 
 /**
  * Opens and closes the chat panel and keeps its header in step with the on-device AI.
@@ -173,6 +175,74 @@ export class ChatPanel {
     answer.append(tag);
     messages.append(question, answer);
     messages.scrollTop = messages.scrollHeight;
+  }
+
+  /**
+   * Show a question the menu itself answered, the same way as a suggestion's answer.
+   *
+   * :param text: The visitor's message.
+   * :param content: The answer from Answers.reply(): intro, items, outro and lang.
+   */
+  static showAnswer(text, content) {
+    const messages = document.querySelector("#ns-msgs");
+    if (!messages) {
+      return;
+    }
+    const question = document.createElement("div");
+    question.className = "ns-msg user";
+    question.textContent = text;
+    const answer = document.createElement("div");
+    answer.className = "ns-msg bot quick-answer";
+    answer.setAttribute("lang", content.lang || "en");
+    if (content.intro) {
+      const intro = document.createElement("p");
+      intro.textContent = content.intro;
+      answer.append(intro);
+    }
+    if (content.items.length) {
+      const list = document.createElement("ul");
+      for (const entry of content.items) {
+        const item = document.createElement("li");
+        item.textContent = entry;
+        list.append(item);
+      }
+      answer.append(list);
+    }
+    if (content.outro) {
+      const outro = document.createElement("p");
+      outro.textContent = content.outro;
+      answer.append(outro);
+    }
+    const tag = document.createElement("small");
+    tag.className = "quick-tag";
+    tag.textContent = ChatPanel.QUICK_TAGS[content.lang] || ChatPanel.QUICK_TAGS.en;
+    answer.append(tag);
+    messages.append(question, answer);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  /**
+   * Answer from the menu when the question is one the menu can settle, and stop the
+   * model from answering it. A small model repeats an earlier list: asked which soups
+   * there are, it answered with the vegetarian plates.
+   *
+   * :param event: The keydown or the send button's click, in the capture phase.
+   */
+  static tryKnown(event) {
+    const input = document.querySelector("#ns-input");
+    const busy = document.querySelector(".ns-inputbar")?.dataset.turnActive === "true";
+    if (!input || busy) {
+      return;
+    }
+    const text = input.value.trim();
+    const content = Answers.reply(text);
+    if (!content) {
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    input.value = "";
+    ChatPanel.showAnswer(text, content);
   }
 
   /**
@@ -721,6 +791,14 @@ export class ChatPanel {
     const placeholder = "Ask in any language…";
     input.setAttribute("placeholder", placeholder);
     input.setAttribute("aria-label", "Message to Cô Ba");
+    // Before the runtime's own listeners, so a question the menu can answer never reaches
+    // the model.
+    input.addEventListener("keydown", (event) => {
+      if (EnterKey.sendsMessage(event)) {
+        ChatPanel.tryKnown(event);
+      }
+    }, true);
+    send.addEventListener("click", (event) => ChatPanel.tryKnown(event), true);
     new MutationObserver(() => {
       if (input.getAttribute("placeholder") === "Type a request…") {
         input.setAttribute("placeholder", placeholder);

@@ -1207,6 +1207,39 @@ class AgentifiedSiteTest {
   }
 
   /**
+   * Questions the menu can settle name the right dishes. A small model answered "what
+   * soups are there" with the vegetarian plates, and "which is cheapest" with them too.
+   */
+  static async testMenuAnswers() {
+    const { Answers } = await import("../answers.js");
+    const { ChatPanel } = await import("../chat-panel.js");
+    assert.equal(typeof ChatPanel.tryKnown, "function");
+    assert.equal(typeof ChatPanel.showAnswer, "function");
+    const soup = Answers.reply("có các loại canh nào");
+    assert.equal(soup.lang, "vi");
+    assert.deepEqual(soup.items, [`Canh khổ qua (${App.money(20000)})`]);
+    assert.equal(soup.intro, "Chỉ có một món canh:");
+    assert.ok(!soup.items.some((item) => /chay|Trứng/.test(item)));
+    const cheap = Answers.reply("món nào rẻ nhất");
+    assert.deepEqual(cheap.items, [`Trà đá (${App.money(3000)})`]);
+    const food = Answers.reply("1 món ăn rẻ nhất ko phải nước uống");
+    assert.deepEqual(food.items, [`Trứng ốp la (${App.money(8000)})`]);
+    assert.match(food.intro, /không tính nước uống/);
+    assert.deepEqual(Answers.reply("món nào đắt nhất").items, [`Cơm tấm sườn bì chả (${App.money(60000)})`]);
+    assert.deepEqual(Answers.reply("what soups do you have").items, [`Canh khổ qua (${App.money(20000)})`]);
+    assert.match(Answers.reply("Quels plats sont sans sauce de poisson ?").intro, /Sans sauce de poisson/);
+    assert.ok(Answers.reply("Quels plats sont sans sauce de poisson ?").items.includes("Cơm tấm chay"));
+    assert.ok(!Answers.reply("Quels plats sont sans sauce de poisson ?").items.includes("Cơm tấm sườn"));
+    assert.match(Answers.reply("支払い方法は？").intro, /現金のみ/);
+    assert.doesNotMatch(Answers.reply("支払い方法は？").intro, /现金|Transfer/);
+    assert.equal(Answers.reply("Cho mình 1 canh khổ qua"), null);
+    assert.equal(Answers.reply("A sườn bì chả for Minh and a vegetarian plate for Lan"), null);
+    const settled = Answers.settle({messages: [{role: "user", content: "có các loại canh nào"}]});
+    assert.match(settled.text, /^- Canh khổ qua/m);
+    assert.equal(Answers.settle({messages: [{role: "user", content: "hello"}, {role: "tool", content: "{}"}]}), null);
+  }
+
+  /**
    * An engine stand-in with no key, a real model and no publisher funding.
    *
    * :param fields: The fields to change.
@@ -1243,6 +1276,7 @@ test("an approved irreversible call stores the record", AgentifiedSiteTest.testA
 test("the bill is split by person and adds up to the total", AgentifiedSiteTest.testGroupSplit);
 test("the chat asks for a key only when the site needs one from the visitor", AgentifiedSiteTest.testNeedsKey);
 test("the suggestions get answers from the menu, one item per line", AgentifiedSiteTest.testQuickAnswers);
+test("a question the menu can answer is answered from the menu, not by repeating another list", AgentifiedSiteTest.testMenuAnswers);
 test("a question in any of several languages gets the facts that answer it, and only those", AgentifiedSiteTest.testFactsForQuestions);
 test("a changed order says it is not placed yet", AgentifiedSiteTest.testChangedOrderIsNotPlaced);
 test("the live line names what each of the assistant's tools does", AgentifiedSiteTest.testLiveStepsNameEachTool);

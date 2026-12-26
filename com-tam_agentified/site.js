@@ -4,6 +4,7 @@
 // reviewDetails() below uses App, the class the page script exports. This is the URL
 // index.html loads it from, so both share the one page object.
 import { App } from "./script.js";
+import { Answers } from "./answers.js";
 // NoKey answers the default router's requests with a model in this browser, so a
 // visitor can chat with no key. It must be installed before the runtime boots.
 import { NoKey } from "./nokey/nokey.js";
@@ -354,6 +355,9 @@ if (typeof window !== "undefined") {
     // What changes, the order and the time, comes with each new message instead, with
     // the facts that answer it, so a small model finds them next to the question.
     contextNote: (message, language) => [App.page.orderNote(), App.factsFor(message, language)].filter(Boolean).join("\n"),
+    // Questions the menu can answer exactly, such as which soups there are or which dish
+    // is cheapest. The model repeats earlier lists for these.
+    settle: (request) => Answers.settle(request),
     // Examples of good answers for small models, with names that are clearly examples.
     examples: [
       {
