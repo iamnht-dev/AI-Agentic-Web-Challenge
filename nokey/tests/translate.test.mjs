@@ -2,7 +2,7 @@
 // Run: node --test "nokey/tests/*.test.mjs"
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EventStream, ToolPrompt } from "../translate.js";
+import { AnswerMemory, EventStream, ToolPrompt } from "../translate.js";
 
 const TOOLS = [
   {
@@ -49,11 +49,12 @@ test("argument schemas keep only keywords the grammar engine supports", () => {
 
 test("the answer schema allows a reply or calls to the listed tools only", () => {
   const schema = ToolPrompt.answerSchema(ToolPrompt.usableTools(TOOLS));
+  // One branch per tool, then the reply.
   assert.equal(schema.anyOf.length, 2);
-  const calls = schema.anyOf[0].properties.tool_calls;
-  assert.equal(calls.maxItems, ToolPrompt.MAX_CALLS);
-  assert.deepEqual(calls.items.properties.name, {const: "website_add_to_cart"});
-  assert.deepEqual(schema.anyOf[0].properties.next, {const: "call a tool"});
+  const branch = schema.anyOf[0];
+  assert.deepEqual(branch.properties.next, {const: "website_add_to_cart"});
+  assert.equal(branch.properties.tool_calls.maxItems, ToolPrompt.MAX_CALLS);
+  assert.deepEqual(branch.properties.tool_calls.items.properties.name, {const: "website_add_to_cart"});
   assert.deepEqual(schema.anyOf[1].required, ["plan", "next", "language", "reply"]);
   // With no tools, only a reply is possible.
   assert.deepEqual(ToolPrompt.answerSchema([]).required, ["plan", "next", "language", "reply"]);
@@ -80,7 +81,7 @@ test("messages become plain roles the chat template accepts", () => {
   assert.doesNotMatch(messages[0].content, /render_cruse/);
   assert.deepEqual(JSON.parse(messages[2].content), {
     plan: "use a tool",
-    next: "call a tool",
+    next: "website_add_to_cart",
     tool_calls: [{name: "website_add_to_cart", arguments: {id: "chay", quantity: 1, person: "Lan"}}],
   });
   // Two tool results in a row merge into one user message, compacted, and a long one is
@@ -197,12 +198,45 @@ test("tool results are compacted without losing facts", () => {
   assert.equal(ToolPrompt.compactResult("Error from tool: no"), "Error from tool: no");
 });
 
-test("the prompt asks for the visitor's language and short replies", () => {
+test("the prompt asks for the visitor's language, short replies, one item per line and no emoji", () => {
   const text = ToolPrompt.toolInstructions(ToolPrompt.usableTools(TOOLS));
   assert.match(text, /LANGUAGE: write every reply in the language of the visitor's latest message/);
-  assert.match(text, /LENGTH: keep each reply short/);
+  assert.match(text, /FORMAT: keep each reply short/);
+  assert.match(text, /put each on its own line as a Markdown list item that starts with "- "/);
+  assert.match(text, /Do not use emoji/);
 });
 
+test("replies lose their emoji, and the reply sent back still finds the model's answer", () => {
+  assert.equal(ToolPrompt.withoutEmoji("Không cay: 🇻\n- Cơm tấm sườn 🍽️\n- 1 × Trà đá: 6.000 ₫ 👍🏽"), "Không cay:\n- Cơm tấm sườn\n- 1 × Trà đá: 6.000 ₫ ");
+  assert.equal(ToolPrompt.withoutEmoji("2 people, 10:30, #3"), "2 people, 10:30, #3");
+  // The runtime sends back what the visitor saw: pieces without emoji, put together.
+  const pieces = ["The order is: ", "🇻 Vietnam", " time 14:05"].map((piece) => ToolPrompt.withoutEmoji(piece)).join("");
+  assert.equal(AnswerMemory.replyKey(pieces), AnswerMemory.replyKey("The order is: 🇻 Vietnam time 14:05"));
+});
+test("an example can show a tool's result and the reply after it", () => {
+  const tools = ToolPrompt.usableTools(TOOLS);
+  const text = ToolPrompt.toolInstructions(tools, [{
+    visitor: "One sườn for An",
+    answer: {plan: "add it", next: "website_add_to_cart", tool_calls: [{name: "website_add_to_cart", arguments: {id: "suon", quantity: 1, person: "An"}}]},
+    result: "status: succeeded\nresult:\n  ok: true\n  placed: false",
+    reply: {plan: "say what was added", next: "reply", language: "English", reply: "Added to your order:\n- An: 1 × Cơm tấm sườn"},
+  }]);
+  assert.match(text, /Visitor: One sườn for An\nAnswer: \{"plan":"add it","next":"website_add_to_cart"/);
+  assert.match(text, /\nResult of website_add_to_cart:\nstatus: succeeded\nresult:\n  ok: true\n  placed: false\nAnswer: \{"plan":"say what was added","next":"reply"/);
+  // A result with no reply after it is left out.
+  const half = ToolPrompt.toolInstructions(tools, [{visitor: "x", answer: {plan: "p", next: "website_add_to_cart", tool_calls: []}, result: "r"}]);
+  assert.doesNotMatch(half, /Result of/);
+});
+test("a partly written answer tells its plan, then its next step once written in full", () => {
+  assert.deepEqual(ToolPrompt.progressOf(""), {plan: "", next: null});
+  assert.deepEqual(ToolPrompt.progressOf('{"plan":"add the dishes to the ord'), {plan: "add the dishes to the ord", next: null});
+  assert.deepEqual(ToolPrompt.progressOf('{"plan":"say \\"hi\\"\\u00'), {plan: "say \"hi\"", next: null});
+  assert.deepEqual(ToolPrompt.progressOf('{"plan":"add them","next":"website_add_to_c'), {plan: "add them", next: null});
+  assert.deepEqual(ToolPrompt.progressOf('{"plan":"add them","next":"website_add_to_cart","tool_calls":[{"name":"web'), {plan: "add them", next: "website_add_to_cart"});
+  assert.deepEqual(ToolPrompt.progressOf('{"plan":"answer","next":"reply","language":"French","reply":"Bonj'), {plan: "answer", next: "reply"});
+  // A "plan" inside a reply is not the answer's plan.
+  assert.deepEqual(ToolPrompt.progressOf('{"next":"reply","reply":"{\\"plan\\":\\"x\\"}"}'), {plan: "", next: "reply"});
+});
 test("an enum the description already names is left out of the prompt", () => {
   const described = ToolPrompt.describeSchema({type: "string", enum: ["suon", "chay"], description: "Menu id: suon = pork; chay = vegetarian."});
   assert.equal(described.enum, undefined);
@@ -242,4 +276,25 @@ test("a reply after a plan is read while it is written", async () => {
   assert.equal(out, "Có 4 món chay.");
   assert.deepEqual(ToolPrompt.readAnswer(raw, []), {kind: "reply", text: "Có 4 món chay."});
   assert.deepEqual(ToolPrompt.readAnswer("{\"plan\":\"x\",\"reply\":\"Cut of", []), {kind: "reply", text: "Cut of…"});
+});
+
+
+test("the site's examples go in the prompt only when their tools are offered", () => {
+  const usable = ToolPrompt.usableTools(TOOLS);
+  const examples = [
+    {visitor: "Add a plate for An", answer: {plan: "add", next: "website_add_to_cart", tool_calls: []}},
+    {visitor: "Book a room", answer: {plan: "book", next: "website_book_room", tool_calls: []}},
+    {visitor: "Hours?", note: "the order is empty", answer: {plan: "answer", next: "reply", language: "English", reply: "6 to 21"}},
+  ];
+  const text = ToolPrompt.toolInstructions(usable, examples);
+  assert.match(text, /EXAMPLES of good answers/);
+  assert.match(text, /Visitor: Add a plate for An/);
+  assert.match(text, /\[From the page, not from the visitor: the order is empty\]/);
+  assert.doesNotMatch(text, /Book a room/);
+  assert.doesNotMatch(ToolPrompt.toolInstructions(usable), /EXAMPLES/);
+});
+
+test("a kept reply is found again whatever its white space", async () => {
+  const { AnswerMemory } = await import("../translate.js");
+  assert.equal(AnswerMemory.replyKey("  Xin chào!\n"), AnswerMemory.replyKey("Xin chào!"));
 });

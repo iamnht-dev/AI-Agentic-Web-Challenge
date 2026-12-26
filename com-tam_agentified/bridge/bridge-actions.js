@@ -69,6 +69,7 @@ class BridgeActions {
       vietnamNow: calendar.today,
       hours: App.hoursState(calendar.today),
       menu: App.menuState(),
+      dishLists: App.menuLists(),
       delivery: App.deliveryState(),
       pageFacts: App.factsIn(page),
       orderOnPage: BridgeActions.PAGE,

@@ -55,6 +55,9 @@ export class AssistantMount {
       booted.engine.onActionConfirm = AssistantMount.review;
       AssistantMount.defaultConsent = booted.engine.onConsent;
       booted.engine.onConsent = AssistantMount.consent;
+      // The runtime's chat shows one status line until the answer is complete. It gives
+      // each piece of the answer to this hook, so the chat panel can show it being typed.
+      booted.engine.onAnswerDelta = (piece) => ChatPanel.typed(piece);
       ChatPanel.chatReady();
       const needsKey = AssistantMount.needsKey(booted.engine);
       status.textContent = needsKey
@@ -70,6 +73,16 @@ export class AssistantMount {
       console.error("Assistant startup failed", error);
       return null;
     }
+  }
+
+  /**
+   * Tell whether the visitor saved their own AI provider key.
+   *
+   * :return: True when the runtime has a real key.
+   */
+  static hasVisitorKey() {
+    const engine = AssistantMount.engine;
+    return !!engine && !!engine.byokKey && engine.byokKey !== "demo";
   }
 
   /**
@@ -338,9 +351,70 @@ if (typeof window !== "undefined") {
       note: "the menu and the restaurant's facts; the order is not included, so read the tool again for the order and its version",
       result: App.staticFacts(),
     }),
-    // What changes, the order and the time, comes with each new message instead.
-    contextNote: () => App.page.orderNote(),
+    // What changes, the order and the time, comes with each new message instead, with
+    // the facts that answer it, so a small model finds them next to the question.
+    contextNote: (message, language) => [App.page.orderNote(), App.factsFor(message, language)].filter(Boolean).join("\n"),
+    // Examples of good answers for small models, with names that are clearly examples.
+    examples: [
+      {
+        visitor: "One cơm tấm sườn for An and 2 iced teas for Bình, please",
+        answer: {
+          plan: "add the dishes to the order, one entry per person",
+          next: "website_add_to_cart",
+          tool_calls: [{name: "website_add_to_cart", arguments: {items: [{id: "suon", quantity: 1, person: "An"}, {id: "tra-da", quantity: 2, person: "Bình"}]}}],
+        },
+        // What the model reads back, shortened, and the reply: added, not placed yet.
+        result: [
+          "status: succeeded",
+          "result:",
+          "  ok: true",
+          "  placed: false",
+          "  next: The order is not placed yet. To place it, the visitor gives their name and chooses pickup or delivery.",
+          "  cart:",
+          "    people:",
+          "      - person: An; subtotal: 45.000 ₫",
+          "      - person: Bình; subtotal: 6.000 ₫",
+          "    subtotal: 51.000 ₫",
+        ].join("\n"),
+        reply: {
+          plan: "say what was added; the order is not placed yet",
+          next: "reply",
+          language: "English",
+          reply: "Added to your order:\n- An: 1 × Cơm tấm sườn\n- Bình: 2 × Trà đá\n\nSubtotal: 51.000 ₫. To place it, tell me your name and whether you want pickup or delivery.",
+        },
+      },
+      {
+        visitor: "Please deliver it under 2 km to 12 Lê Lợi, as soon as possible. I'm Mai.",
+        note: "the visitor's order now (version 4): An pays 45.000 ₫ for 1 × Cơm tấm sườn. Subtotal 45.000 ₫ before any delivery fee. Vietnam time 11:20.",
+        answer: {
+          plan: "place the order for delivery, with the version from the page note",
+          next: "website_place_demo_order",
+          tool_calls: [{name: "website_place_demo_order", arguments: {customerName: "Mai", fulfillment: "delivery", deliveryZone: "near", address: "12 Lê Lợi", expectedVersion: 4}}],
+        },
+      },
+      {
+        visitor: "Quels plats sont sans sauce de poisson ?",
+        answer: {
+          plan: "answer from the list withoutFishSauce, already read",
+          next: "reply",
+          language: "French",
+          reply: "Sans sauce de poisson :\n- Cơm tấm chay\n- Trứng ốp la\n- Trà đá\n- Cà phê sữa đá",
+        },
+      },
+      {
+        visitor: "Mỗi người trả bao nhiêu?",
+        note: "the visitor's order now (version 2): An pays 45.000 ₫ for 1 × Cơm tấm sườn; Bình pays 6.000 ₫ for 2 × Trà đá. Subtotal 51.000 ₫ before any delivery fee. Vietnam time 11:25.",
+        answer: {
+          plan: "answer from the page note",
+          next: "reply",
+          language: "Vietnamese",
+          reply: "- An: 45.000 ₫ (1 × Cơm tấm sườn)\n- Bình: 6.000 ₫ (2 × Trà đá)\n\nTổng: 51.000 ₫, chưa gồm phí giao hàng.",
+        },
+      },
+    ],
   });
+  // The suggestions ask the AI when it can answer; otherwise the page answers them.
+  ChatPanel.isAiReady = () => NoKey.isReady() || AssistantMount.hasVisitorKey();
   NoKey.renderSettings(document.querySelector("#nokey-settings"));
   await AssistantMount.start();
 }

@@ -25,15 +25,24 @@ export class NoKey {
       label: "Qwen3 1.7B",
       sizeMB: 968,
       vramMB: 2040,
-      note: "Recommended",
+      minMemoryGB: 8,
+      note: "Better answers",
     },
     "Qwen3-0.6B-q4f16_1-MLC": {
       label: "Qwen3 0.6B",
       sizeMB: 335,
       vramMB: 1403,
+      minMemoryGB: 4,
       note: "Lighter, more mistakes",
     },
   };
+
+  /**
+   * Below these speeds, in tokens per second, NoKey suggests a lighter model: reading a
+   * site's instructions would take over half a minute, or replies would crawl.
+   */
+  static SLOW_PREFILL = 60;
+  static SLOW_DECODE = 6;
 
   /**
    * The model used when the visitor has not chosen one.
@@ -119,7 +128,8 @@ export class NoKey {
 
   /**
    * Give the page's note for a visitor message: the one it carried before, or, for a
-   * new message, a fresh one from the site's contextNote option.
+   * new message, a fresh one from the site's contextNote option, which gets the message
+   * and its language.
    *
    * :param place: The message's place among the visitor's messages, from 1.
    * :param text: The message.
@@ -132,7 +142,8 @@ export class NoKey {
     }
     let note = "";
     try {
-      note = NoKey.options.contextNote ? String(NoKey.options.contextNote() || "") : "";
+      const make = NoKey.options.contextNote;
+      note = make ? String(make(text, ToolPrompt.detectLanguage(text)) || "") : "";
     } catch {
       note = "";
     }
@@ -159,6 +170,12 @@ export class NoKey {
    */
   static prime = null;
   static primeSource = null;
+
+  /**
+   * What NoKey learned about this device, and the model's measured speed.
+   */
+  static device = null;
+  static speed = null;
   static primeFile = Promise.resolve(null);
   static warmSeconds = null;
 
@@ -171,8 +188,9 @@ export class NoKey {
    *   offer in (a floating panel when left out); prime, the URL of the site's prime file;
    *   readAhead, an async function that returns facts that do not change during a
    *   visit, as {tool, note, result}, for the model to read before the first message;
-   *   contextNote, a function that returns a short note of what changes, such as the
-   *   order, to add to each new visitor message; model, to choose a model from MODELS.
+   *   contextNote, a function (message, language) that returns a short note to add to
+   *   each new visitor message, such as the current order and the facts that answer
+   *   it; model, to choose a model from MODELS.
    */
   static install(options = {}) {
     if (typeof window === "undefined" || NoKey.nativeFetch) {
@@ -220,15 +238,19 @@ export class NoKey {
    * Start a model that is already in this browser, or offer to download one.
    */
   static async prepare() {
-    if (!navigator.gpu) {
-      NoKey.setState("unsupported", "On-device AI needs WebGPU: use a recent Chrome or Edge on a computer.");
+    NoKey.device = await NoKey.inspectDevice();
+    if (!NoKey.device.supported) {
+      NoKey.setState("unsupported", NoKey.unsupportedText(NoKey.device.reason));
       return;
+    }
+    if (!NoKey.explicitChoice || !Object.hasOwn(NoKey.MODELS, NoKey.model)) {
+      NoKey.model = NoKey.device.recommended;
     }
     try {
       const webllm = await import("./vendor/web-llm.js");
-      const candidates = NoKey.explicitChoice ? [NoKey.model] : [NoKey.model, ...Object.keys(NoKey.MODELS)];
+      const candidates = NoKey.explicitChoice ? [NoKey.model] : [NoKey.model, ...NoKey.device.models];
       for (const id of candidates) {
-        if (await webllm.hasModelInCache(id).catch(() => false)) {
+        if (await webllm.hasModelInCache(NoKey.engineId(id), NoKey.appConfig(webllm)).catch(() => false)) {
           NoKey.model = id;
           NoKey.ready().catch(() => {});
           return;
@@ -239,6 +261,128 @@ export class NoKey {
       NoKey.error = error.message;
       NoKey.setState("error", `On-device AI could not start: ${error.message}`);
     }
+  }
+
+  /**
+   * Look at the device before offering a download. Browsers tell only roughly what a
+   * device has, so this leans to the lighter model, and NoKey measures the real speed
+   * once a model runs.
+   *
+   * :return: A promise of {supported, reason, models, recommended, f16, gpu, memoryGB}:
+   *   whether a model can run here, why not, the models that fit, the one to suggest,
+   *   whether the GPU has 16-bit floats, the GPU's name and the device's memory.
+   */
+  static async inspectDevice() {
+    const result = {
+      supported: false,
+      reason: "",
+      models: [],
+      recommended: null,
+      f16: true,
+      gpu: "",
+      memoryGB: typeof navigator.deviceMemory === "number" ? navigator.deviceMemory : null,
+    };
+    const mobile = navigator.userAgentData?.mobile === true || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+    if (mobile) {
+      result.reason = "phone";
+      return result;
+    }
+    if (!navigator.gpu) {
+      result.reason = "no-webgpu";
+      return result;
+    }
+    let adapter = null;
+    try {
+      adapter = await navigator.gpu.requestAdapter({powerPreference: "high-performance"});
+    } catch {
+      adapter = null;
+    }
+    const info = adapter ? adapter.info || {} : {};
+    if (!adapter || info.isFallbackAdapter || adapter.isFallbackAdapter) {
+      result.reason = "no-gpu";
+      return result;
+    }
+    result.gpu = [info.vendor, info.architecture].filter(Boolean).join(" ");
+    result.f16 = adapter.features.has("shader-f16");
+    if (result.memoryGB !== null && result.memoryGB < 4) {
+      result.reason = "low-memory";
+      return result;
+    }
+    const fits = (id) => result.memoryGB === null || result.memoryGB >= NoKey.MODELS[id].minMemoryGB;
+    result.models = Object.keys(NoKey.MODELS).filter(fits);
+    if (!result.models.length) {
+      result.reason = "low-memory";
+      return result;
+    }
+    result.supported = true;
+    const lightest = result.models[result.models.length - 1];
+    const strong = NoKey.STRONG_GPUS.test(String(info.vendor || ""));
+    result.recommended = strong && result.models.includes(NoKey.DEFAULT_MODEL) ? NoKey.DEFAULT_MODEL : lightest;
+    return result;
+  }
+
+  /**
+   * GPU makers whose GPUs run the recommended model well: discrete NVIDIA and AMD GPUs,
+   * and Apple's chips. Others, such as Intel's integrated GPUs, get the lighter model
+   * first.
+   */
+  static STRONG_GPUS = /^(nvidia|amd|apple)$/i;
+
+  /**
+   * What the status line says when this device can't run a model.
+   *
+   * :param reason: The reason from inspectDevice().
+   * :return: The text.
+   */
+  static unsupportedText(reason) {
+    const texts = {
+      "phone": "On-device AI runs on computers, not phones. The page still works.",
+      "no-webgpu": "This browser can't run AI on your device. Use a recent Chrome, Edge, Safari or Firefox on a computer. The page still works.",
+      "no-gpu": "This computer's graphics can't run AI on the device. The page still works.",
+      "low-memory": "This computer has too little memory to run AI on the device. The page still works.",
+    };
+    return texts[reason] || "On-device AI can't run here. The page still works.";
+  }
+
+  /**
+   * The id WebLLM loads for a model: its 32-bit build on a GPU without 16-bit floats.
+   *
+   * :param id: The model's id in MODELS.
+   * :return: The id to load.
+   */
+  static engineId(id) {
+    return NoKey.device && !NoKey.device.f16 ? id.replace("q4f16_1", "q4f32_1") : id;
+  }
+
+  /**
+   * Tell whether the browser offers Cross-Origin Storage, which lets every site that uses
+   * NoKey share one copy of a model. It is an early proposal: today it takes a browser
+   * extension, and NoKey uses it whenever it is there.
+   *
+   * :return: True when the browser has it.
+   */
+  static sharedStorage() {
+    return typeof navigator !== "undefined" && typeof navigator.crossOriginStorage?.getFileHandle === "function";
+  }
+
+  /**
+   * WebLLM's settings: models in Cross-Origin Storage when the browser has it, else in
+   * this site's own cache.
+   *
+   * :param webllm: The WebLLM module.
+   * :return: The app config, or undefined for WebLLM's default.
+   */
+  static appConfig(webllm) {
+    return NoKey.sharedStorage() ? {...webllm.prebuiltAppConfig, cacheBackend: "cross-origin"} : undefined;
+  }
+
+  /**
+   * Tell whether the model can answer now.
+   *
+   * :return: True when the model is loaded and not still reading the site's instructions.
+   */
+  static isReady() {
+    return NoKey.state === "ready" || NoKey.state === "thinking";
   }
 
   /**
@@ -380,7 +524,7 @@ export class NoKey {
     }
     NoKey.rememberPrompt(request);
     const tools = ToolPrompt.usableTools(request.tools);
-    const converted = ToolPrompt.messages(request.messages, tools, NoKey.memory, NoKey.noteFor);
+    const converted = ToolPrompt.messages(request.messages, tools, NoKey.memory, NoKey.noteFor, NoKey.options.examples);
     const messages = NoKey.plan(converted);
     let controller = null;
     const body = new ReadableStream({
@@ -445,16 +589,39 @@ export class NoKey {
     signal?.addEventListener("abort", stop, {once: true});
     const started = performance.now();
     NoKey.busy(true, started);
+    // Tell the page what the model is doing, as it writes: reading, its plan, then the
+    // tool it chose or the reply so far.
+    const list = request.messages || [];
+    const afterTool = list.length > 0 && list[list.length - 1].role === "tool";
+    const seen = {plan: "", next: null, text: ""};
+    NoKey.progress({phase: "reading", afterTool: afterTool});
+    const onRaw = (raw) => {
+      const now = ToolPrompt.progressOf(raw);
+      if (now.next !== seen.next && now.next !== null) {
+        seen.next = now.next;
+        seen.plan = now.plan;
+        NoKey.progress(now.next === "reply"
+          ? {phase: "writing", plan: now.plan, text: seen.text}
+          : {phase: "tool", plan: now.plan, tool: now.next});
+      } else if (seen.next === null && now.plan !== seen.plan) {
+        seen.plan = now.plan;
+        NoKey.progress({phase: "planning", plan: now.plan});
+      }
+    };
     let streamed = false;
-    const onText = (piece) => {
+    const onText = (text) => {
+      // The prompt asks for no emoji; this keeps the ones a small model adds anyway out.
+      const piece = ToolPrompt.withoutEmoji(text);
       if (piece) {
         streamed = true;
+        seen.text += piece;
+        NoKey.progress({phase: "writing", plan: seen.plan, text: seen.text});
         write(EventStream.text(id, model, piece));
       }
     };
     try {
       const cache = NoKey.cacheCheck(messages);
-      let result = await NoKey.generateStream(engine, messages, ToolPrompt.answerSchema(tools), onText);
+      let result = await NoKey.generateStream(engine, messages, ToolPrompt.answerSchema(tools), onText, onRaw);
       let sent = messages;
       let answer = ToolPrompt.readAnswer(result.raw, tools);
       // A small model can call the same tool again and again. The result is already in
@@ -466,7 +633,9 @@ export class NoKey {
           role: "user",
           content: "That tool already ran with these arguments, and its result is above. Do not call it again. Reply to the visitor now.",
         }];
-        result = await NoKey.generateStream(engine, sent, ToolPrompt.answerSchema([]), onText);
+        seen.next = null;
+        NoKey.progress({phase: "reading", afterTool: true});
+        result = await NoKey.generateStream(engine, sent, ToolPrompt.answerSchema([]), onText, onRaw);
         answer = ToolPrompt.readAnswer(result.raw, []);
       }
       if (signal?.aborted) {
@@ -480,7 +649,7 @@ export class NoKey {
       if (answer.kind === "calls") {
         write(EventStream.calls(id, model, answer.calls));
       } else if (!streamed) {
-        write(EventStream.text(id, model, answer.text));
+        write(EventStream.text(id, model, ToolPrompt.withoutEmoji(answer.text)));
       }
       write(EventStream.end(id, model, answer.kind, result.usage));
       close();
@@ -504,7 +673,23 @@ export class NoKey {
       close();
     } finally {
       NoKey.busy(false);
+      NoKey.progress({phase: "done"});
       signal?.removeEventListener("abort", stop);
+    }
+  }
+
+  /**
+   * Tell the page what the model is doing now, with a "nokey:progress" window event.
+   *
+   * :param detail: phase, one of "reading" (with afterTool, true when it reads a tool's
+   *   result), "planning", "tool" (with tool, the tool's name), "writing" (with text, the
+   *   reply so far) or "done"; and plan, the model's plan as far as it is written.
+   */
+  static progress(detail) {
+    try {
+      window.dispatchEvent(new CustomEvent("nokey:progress", {detail: detail}));
+    } catch {
+      // A listener's error must not stop the answer.
     }
   }
 
@@ -515,9 +700,10 @@ export class NoKey {
    * :param messages: The messages to send.
    * :param schema: The JSON schema the answer must match.
    * :param onText: Receives each new piece of reply text.
+   * :param onRaw: Receives the whole answer so far after each piece, or undefined.
    * :return: A promise of {raw, usage, finishReason, firstTextSeconds}.
    */
-  static async generateStream(engine, messages, schema, onText) {
+  static async generateStream(engine, messages, schema, onText, onRaw) {
     const started = performance.now();
     const chunks = await engine.chat.completions.create({
       messages: messages,
@@ -545,6 +731,7 @@ export class NoKey {
       const choice = chunk.choices && chunk.choices[0];
       if (choice && choice.delta && choice.delta.content) {
         raw += choice.delta.content;
+        onRaw?.(raw);
         const piece = reader.feed(raw);
         if (piece) {
           if (firstTextSeconds === null) {
@@ -723,7 +910,7 @@ export class NoKey {
     }
     const job = NoKey.queue.then(async () => {
       const tools = ToolPrompt.usableTools(source.tools);
-      const system = ToolPrompt.messages([{role: "system", content: source.system}], tools)[0];
+      const system = ToolPrompt.messages([{role: "system", content: source.system}], tools, undefined, undefined, NoKey.options.examples)[0];
       let user = NoKey.PRIME_USER;
       try {
         const ahead = NoKey.options.readAhead ? await NoKey.options.readAhead() : null;
@@ -755,6 +942,7 @@ export class NoKey {
           NoKey.prime = {system: system.content, user: user, raw: result.raw};
           NoKey.track(messages, result, "new");
           NoKey.warmSeconds = Math.round((performance.now() - started) / 100) / 10;
+          NoKey.measure(result.usage);
         }
       } catch {
         // Without a prime, the first message reads the instructions itself.
@@ -807,11 +995,14 @@ export class NoKey {
     NoKey.ui.offer.hidden = true;
     const webllm = await import("./vendor/web-llm.js");
     const info = NoKey.MODELS[NoKey.model];
-    const cached = await webllm.hasModelInCache(NoKey.model).catch(() => false);
+    const engineId = NoKey.engineId(NoKey.model);
+    const appConfig = NoKey.appConfig(webllm);
+    const cached = await webllm.hasModelInCache(engineId, appConfig).catch(() => false);
     const verb = cached ? "Starting" : "Downloading";
     NoKey.setState("loading", `${verb} ${info.label}…`, 0);
     try {
       const progress = {
+        appConfig: appConfig,
         initProgressCallback: (report) => {
           // WebLLM reports downloading and then compiling; never let the bar go back.
           NoKey.percent = Math.max(NoKey.percent, Math.round((report.progress || 0) * 100));
@@ -823,10 +1014,12 @@ export class NoKey {
       const chatOptions = {
         context_window_size: Number.isInteger(asked) && asked >= 2048 ? asked : NoKey.CONTEXT,
       };
-      // ?nokey-worker=0 runs the engine on the page itself, to compare speeds.
-      const engine = params.get("nokey-worker") === "0"
-        ? await webllm.CreateMLCEngine(NoKey.model, progress, chatOptions)
-        : await webllm.CreateWebWorkerMLCEngine(new Worker(new URL("./worker.js", import.meta.url), {type: "module"}), NoKey.model, progress, chatOptions);
+      // Cross-Origin Storage is the page's, not the worker's, so the engine then runs on
+      // the page. ?nokey-worker=0 does the same, to compare speeds.
+      const onPage = params.get("nokey-worker") === "0" || !!appConfig;
+      const engine = onPage
+        ? await webllm.CreateMLCEngine(engineId, progress, chatOptions)
+        : await webllm.CreateWebWorkerMLCEngine(new Worker(new URL("./worker.js", import.meta.url), {type: "module"}), engineId, progress, chatOptions);
       if (params.get("nokey-debug") === "1") {
         engine.setLogLevel("INFO");
       }
@@ -839,6 +1032,52 @@ export class NoKey {
       NoKey.setState("error", `On-device AI could not start: ${error.message}`);
       throw error;
     }
+  }
+
+  /**
+   * Keep the model's measured speed, and suggest a lighter model when it is slow.
+   *
+   * :param usage: The usage of a step that read many tokens.
+   */
+  static measure(usage) {
+    const extra = usage && usage.extra ? usage.extra : null;
+    if (!extra) {
+      return;
+    }
+    NoKey.speed = {
+      prefill: Math.round(extra.prefill_tokens_per_s || 0),
+      decode: Math.round(extra.decode_tokens_per_s || 0),
+    };
+    const lighter = NoKey.device ? NoKey.device.models.slice(NoKey.device.models.indexOf(NoKey.model) + 1)[0] : null;
+    const slow = NoKey.speed.prefill < NoKey.SLOW_PREFILL || NoKey.speed.decode < NoKey.SLOW_DECODE;
+    NoKey.showAdvice(slow && lighter ? lighter : null);
+    NoKey.renderSettings();
+  }
+
+  /**
+   * Show or hide the suggestion to switch to a lighter model.
+   *
+   * :param id: The lighter model's id, or null to hide it.
+   */
+  static showAdvice(id) {
+    const advice = NoKey.ui && NoKey.ui.advice;
+    if (!advice) {
+      return;
+    }
+    advice.hidden = !id;
+    NoKey.ui.root.classList.toggle("nokey-has-advice", !!id);
+    if (!id) {
+      return;
+    }
+    const info = NoKey.MODELS[id];
+    advice.querySelector("span").textContent =
+      `${NoKey.MODELS[NoKey.model].label} runs slowly on this device. ${info.label} is faster (${(info.sizeMB / 1000).toFixed(2)} GB, once).`;
+    const button = advice.querySelector("button");
+    button.textContent = `Switch to ${info.label}`;
+    button.onclick = () => {
+      NoKey.showAdvice(null);
+      NoKey.switchModel(id);
+    };
   }
 
   /**
@@ -881,7 +1120,7 @@ export class NoKey {
     const id = NoKey.model;
     await NoKey.unload();
     const webllm = await import("./vendor/web-llm.js");
-    await webllm.deleteModelAllInfoInCache(id).catch(() => {});
+    await webllm.deleteModelAllInfoInCache(NoKey.engineId(id), NoKey.appConfig(webllm)).catch(() => {});
     try {
       localStorage.removeItem(NoKey.STORAGE_KEY);
       localStorage.removeItem(NoKey.promptKey());
@@ -899,7 +1138,9 @@ export class NoKey {
    * Mark the page busy while the model works, and count the seconds.
    *
    * The page's CSS animations share the GPU with the model, and on a laptop GPU they
-   * halved its speed in our measurements, so they pause while the model works.
+   * halved its speed in our measurements, so they pause while the model works. An
+   * element with the class "nokey-live", and everything in it, keeps moving: use it for
+   * a small "thinking" indicator. One small spinner cost about 8% of the speed.
    *
    * :param on: True when the model starts, false when it ends.
    * :param started: performance.now() at the start, when on is true.
@@ -955,7 +1196,9 @@ export class NoKey {
         offer.hidden = true;
         resolve(value);
       };
-      for (const [id, info] of Object.entries(NoKey.MODELS)) {
+      const ids = NoKey.device ? NoKey.device.models : Object.keys(NoKey.MODELS);
+      for (const id of ids) {
+        const info = NoKey.MODELS[id];
         const button = document.createElement("button");
         button.type = "button";
         button.className = "nokey-choice";
@@ -965,7 +1208,7 @@ export class NoKey {
         const name = document.createElement("strong");
         name.textContent = info.label;
         const meta = document.createElement("span");
-        meta.textContent = `${(info.sizeMB / 1000).toFixed(2)} GB, once · ${info.note}`;
+        meta.textContent = `${(info.sizeMB / 1000).toFixed(2)} GB, once · ${id === NoKey.model ? "Suggested for this device" : info.note}`;
         button.append(name, meta);
         button.addEventListener("click", () => answer(id));
         choices.append(button);
@@ -997,7 +1240,8 @@ export class NoKey {
         <div class="nokey-choices"></div>
         <button type="button" class="nokey-later">Not now</button>
       </div>
-      <button type="button" class="nokey-turn-on" hidden>Turn on on-device AI</button>`;
+      <button type="button" class="nokey-turn-on" hidden>Turn on on-device AI</button>
+      <p class="nokey-advice" hidden><span></span> <button type="button" class="nokey-advice-switch"></button></p>`;
     (target || document.body).append(root);
     NoKey.ui = {
       root: root,
@@ -1005,6 +1249,7 @@ export class NoKey {
       bar: root.querySelector(".nokey-bar span"),
       offer: root.querySelector(".nokey-offer"),
       turnOn: root.querySelector(".nokey-turn-on"),
+      advice: root.querySelector(".nokey-advice"),
       settings: null,
     };
     NoKey.ui.turnOn.addEventListener("click", () => NoKey.offer());
@@ -1026,13 +1271,35 @@ export class NoKey {
       return;
     }
     target.replaceChildren();
+    if (NoKey.device && !NoKey.device.supported) {
+      const none = document.createElement("p");
+      none.className = "nokey-settings-current";
+      none.textContent = NoKey.unsupportedText(NoKey.device.reason);
+      target.append(none);
+      return;
+    }
     const info = NoKey.MODELS[NoKey.model];
     const current = document.createElement("p");
     current.className = "nokey-settings-current";
-    current.textContent = `On-device model: ${info.label} (${(info.sizeMB / 1000).toFixed(2)} GB, stored in this browser). Your messages stay on this device.`;
+    const where = NoKey.sharedStorage()
+      ? "stored once for every site that uses NoKey (Cross-Origin Storage)"
+      : "stored for this site in this browser";
+    current.textContent = `On-device model: ${info.label} (${(info.sizeMB / 1000).toFixed(2)} GB, ${where}). Your messages stay on this device.`;
+    const facts = document.createElement("p");
+    facts.className = "nokey-settings-facts";
+    const parts = [];
+    if (NoKey.device && NoKey.device.gpu) {
+      parts.push(`GPU: ${NoKey.device.gpu}`);
+    }
+    if (NoKey.speed) {
+      parts.push(`speed: reads ${NoKey.speed.prefill} and writes ${NoKey.speed.decode} tokens per second`);
+    }
+    facts.textContent = parts.join(" · ");
     const models = document.createElement("div");
     models.className = "nokey-settings-models";
-    for (const [id, entry] of Object.entries(NoKey.MODELS)) {
+    const ids = NoKey.device ? NoKey.device.models : Object.keys(NoKey.MODELS);
+    for (const id of ids) {
+      const entry = NoKey.MODELS[id];
       const button = document.createElement("button");
       button.type = "button";
       button.className = "nokey-choice";
@@ -1050,8 +1317,9 @@ export class NoKey {
     remove.className = "nokey-delete";
     remove.textContent = "Delete the model from this device";
     remove.addEventListener("click", () => NoKey.deleteModel());
-    target.append(current, models, remove);
+    target.append(current, facts, models, remove);
   }
+
 
   /**
    * Add NoKey's styles once. Sites can restyle the .nokey classes.
@@ -1083,7 +1351,10 @@ export class NoKey {
 .nokey-choice span { opacity: .75; font-size: 12px; }
 .nokey-choice[data-recommended="true"], .nokey-choice[aria-pressed="true"] { border-color: #22c55e; box-shadow: 0 0 0 1px #22c55e inset; }
 .nokey-later, .nokey-turn-on, .nokey-delete { font: inherit; cursor: pointer; padding: 6px 2px; border: 0; background: none; color: inherit; text-decoration: underline; }
-html.nokey-busy *, html.nokey-busy *::before, html.nokey-busy *::after { animation-play-state: paused !important; }
+html.nokey-busy *:not(.nokey-live, .nokey-live *), html.nokey-busy *:not(.nokey-live, .nokey-live *)::before, html.nokey-busy *:not(.nokey-live, .nokey-live *)::after { animation-play-state: paused !important; }
+.nokey-advice { margin: 8px 0 0; }
+.nokey-advice-switch { font: inherit; font-weight: 700; cursor: pointer; padding: 4px 10px; border-radius: 999px; border: 1px solid currentColor; background: transparent; color: inherit; }
+.nokey-settings-facts { opacity: .75; font-size: 12px; margin: 0 0 10px; }
 `;
     document.head.append(style);
   }

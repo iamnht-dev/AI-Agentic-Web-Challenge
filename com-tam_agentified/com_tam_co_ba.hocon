@@ -66,7 +66,7 @@ Group orders: when the visitor names who each item is for, put every item in one
             # No chat widgets: answers are short Markdown, which keeps the prompt small
             # enough for models that run in the visitor's browser.
             "presentation_rules": """
-PRESENTATION: Reply in short Markdown: one to three sentences, or a short list. No long tables.
+PRESENTATION: Reply in short Markdown: one to three sentences, or a short list with each dish, person or amount on its own line. No long tables.
 Do not ask the visitor to confirm an irreversible action in chat: the browser asks them when you call the tool. Ask only when a price or fee they agreed to has changed.
 """
         }

@@ -64,7 +64,7 @@ export class App {
     {
       id: "chay",
       name: "Cơm tấm chay",
-      english: "Vegetarian broken rice",
+      english: "Vegetarian broken rice plate",
       category: "rice",
       price: 40000,
       description: "Lemongrass tofu, braised king oyster mushroom and pickled vegetables, with soy sauce dressing instead of fish sauce.",
@@ -75,7 +75,7 @@ export class App {
     {
       id: "trung-op-la",
       name: "Trứng ốp la",
-      english: "Fried egg (add-on)",
+      english: "Fried egg, an add-on to a plate",
       category: "side",
       price: 8000,
       description: "One sunny-side-up egg to add to any plate.",
@@ -153,6 +153,7 @@ export class App {
    */
   static OPEN = 6 * 60;
   static LAST_ORDER = 20 * 60 + 30;
+  static CLOSE = 21 * 60;
 
   /**
    * Minutes the kitchen needs before an order is ready.
@@ -617,8 +618,11 @@ export class App {
     this.renderCart();
     document.querySelector("#cart-status").textContent =
       `${messages.join(" ")} Subtotal ${App.money(this.subtotal())}.`;
+    // Small models read a changed order as a placed one; this says it is not.
     return {
       ok: true,
+      placed: false,
+      next: "The order is not placed yet. To place it, the visitor gives their name and chooses pickup or delivery.",
       cart: this.cartState(),
     };
   }
@@ -818,6 +822,7 @@ export class App {
       },
       hours: App.hoursState(calendar.today),
       menu: App.menuState(),
+      dishLists: App.menuLists(),
       delivery: App.deliveryState(),
       pageFacts: App.factsIn(document),
       cart: this.cartState(),
@@ -910,20 +915,175 @@ export class App {
    * Group the dishes by the questions visitors ask most, so a model copies a list
    * instead of filtering flags. Small models get negations such as "not spicy" wrong.
    *
+   * :param glossed: True to add each dish's English name after its Vietnamese one.
    * :return: Lists of dish names.
    */
-  static menuLists() {
-    const names = (test) => App.MENU.filter(test).map((item) => `${item.name} (${item.english})`);
+  static menuLists(glossed = true) {
+    const names = (test) => App.MENU.filter(test).map((item) => (glossed ? `${item.name} (${item.english})` : item.name));
+    // Each name says what it holds in Vietnamese too, so a small model matches a
+    // question such as "Món nào không cay?" to the right list.
     return {
-      spicy: names((item) => item.spicy),
-      notSpicy: names((item) => !item.spicy),
-      vegan: names((item) => /vegan/i.test(item.dietary)),
-      vegetarianOrVegan: names((item) => /vegetarian|vegan/i.test(item.dietary)),
-      withMeat: names((item) => /contains/i.test(item.dietary)),
-      withoutFishSauce: names((item) => !/fish/i.test(item.allergens)),
-      withEgg: names((item) => /egg/i.test(item.allergens)),
-      withMilk: names((item) => /milk/i.test(item.allergens)),
+      "spicy (cay)": names((item) => item.spicy),
+      "notSpicy (không cay)": names((item) => !item.spicy),
+      "vegan (thuần chay)": names((item) => /vegan/i.test(item.dietary)),
+      "vegetarianOrVegan (chay)": names((item) => /vegetarian|vegan/i.test(item.dietary)),
+      "vegetarianPlates (đĩa cơm chay)": names((item) => item.category === "rice" && /vegetarian|vegan/i.test(item.dietary)),
+      "withMeat (có thịt)": names((item) => /contains/i.test(item.dietary)),
+      "withFishSauce (có nước mắm)": names((item) => /fish/i.test(item.allergens)),
+      "withoutFishSauce (không nước mắm)": names((item) => !/fish/i.test(item.allergens)),
+      "withEgg (có trứng)": names((item) => /egg/i.test(item.allergens)),
+      "withMilk (có sữa)": names((item) => /milk/i.test(item.allergens)),
     };
+  }
+
+  /**
+   * Words that show what a visitor asks about, and the facts that answer it: lists from
+   * menuLists(), page facts from FACTS, or each dish's allergens. The words cover the
+   * languages visitors use most. A question in another language still has the facts
+   * the model read at the start of the chat.
+   * Words for the restaurant's address are left out on purpose: a visitor who gives
+   * their own address to deliver to would get the restaurant's next to it.
+   */
+  static TOPICS = [
+    {
+      lists: ["spicy (cay)", "notSpicy (không cay)"],
+      words: ["spicy", "spice", "spices", "chili", "chilli", "chilies", "chillies", "cay", "ớt", "épicé", "épicée", "épicés", "épicées", "piquant", "piquante", "piquants", "piquantes", "pimenté", "pimentée", "piment", "picante", "picantes", "picoso", "chile", "scharf", "scharfe", "scharfes", "piccante", "piccanti", "apimentado", "pedas", "辛", "スパイシー", "맵", "매운", "매워", "辣", "เผ็ด"],
+    },
+    {
+      lists: ["vegan (thuần chay)", "vegetarianOrVegan (chay)", "vegetarianPlates (đĩa cơm chay)"],
+      words: ["vegetarian", "vegetarians", "vegan", "vegans", "veggie", "plant-based", "plant based", "meatless", "meat-free", "chay", "végétarien", "végétarienne", "végétariens", "végétariennes", "végétalien", "végétalienne", "végétaliens", "végan", "végane", "végans", "vegetariano", "vegetariana", "vegetarianos", "vegetarianas", "vegetariani", "vegetariane", "vegano", "vegana", "veganos", "veganas", "vegani", "vegetarisch", "vegetarische", "vegetarisches", "vegetarier", "veganer", "vegane", "veganes", "veganisch", "ベジタリアン", "ヴィーガン", "ビーガン", "菜食", "精進", "채식", "비건", "베지테리언", "素食", "吃素", "全素", "蔬食", "มังสวิรัติ", "วีแกน"],
+    },
+    {
+      lists: ["withMeat (có thịt)"],
+      words: ["meat", "pork", "chicken", "beef", "halal", "thịt", "heo", "lợn", "gà", "bò", "viande", "viandes", "porc", "poulet", "bœuf", "boeuf", "carne", "carnes", "cerdo", "pollo", "fleisch", "schwein", "schweinefleisch", "hähnchen", "huhn", "rind", "rindfleisch", "maiale", "manzo", "porco", "frango", "daging", "babi", "ayam", "sapi", "肉", "豚", "鶏", "ポーク", "チキン", "ビーフ", "ハラール", "고기", "돼지", "닭", "할랄", "猪", "鸡", "清真", "เนื้อ", "หมู", "ไก่", "ฮาลาล"],
+    },
+    {
+      lists: ["withFishSauce (có nước mắm)", "withoutFishSauce (không nước mắm)"],
+      words: ["fish", "fish sauce", "seafood", "shellfish", "shrimp", "prawn", "prawns", "nước mắm", "mắm", "cá", "hải sản", "tôm", "poisson", "poissons", "fruits de mer", "crevette", "crevettes", "nuoc mam", "nuoc-mam", "nuoc-mâm", "pescado", "pescados", "pez", "mariscos", "marisco", "gambas", "camarón", "camarones", "fisch", "fische", "fischsauce", "meeresfrüchte", "garnelen", "pesce", "frutti di mare", "gamberi", "peixe", "frutos do mar", "camarão", "ikan", "kecap ikan", "udang", "魚", "ナンプラー", "ヌクマム", "シーフード", "海鮮", "エビ", "えび", "海老", "생선", "액젓", "피시소스", "해산물", "새우", "鱼", "鱼露", "海鲜", "虾", "ปลา", "น้ำปลา", "อาหารทะเล", "กุ้ง"],
+    },
+    {
+      lists: ["withEgg (có trứng)"],
+      words: ["egg", "eggs", "trứng", "œuf", "œufs", "oeuf", "oeufs", "huevo", "huevos", "ei", "eier", "uovo", "uova", "ovo", "ovos", "telur", "卵", "たまご", "タマゴ", "玉子", "계란", "달걀", "蛋", "ไข่"],
+    },
+    {
+      lists: ["withMilk (có sữa)"],
+      words: ["milk", "dairy", "lactose", "sữa", "lait", "laitier", "laitiers", "laitière", "leche", "lácteo", "lácteos", "lactosa", "milch", "laktose", "milchprodukte", "latte", "latticini", "lattosio", "leite", "laticínios", "susu", "laktosa", "牛乳", "ミルク", "乳製品", "乳糖", "우유", "유제품", "유당", "牛奶", "奶", "乳制品", "นม", "แลคโตส"],
+    },
+    {
+      allergens: true,
+      pageFacts: ["kitchen"],
+      words: ["allergy", "allergies", "allergic", "allergen", "allergens", "intolerance", "intolerant", "gluten", "peanut", "peanuts", "nut", "nuts", "soy", "soya", "dị ứng", "đậu phộng", "đậu nành", "allergie", "allergique", "allergène", "allergènes", "arachide", "arachides", "cacahuète", "cacahuètes", "soja", "alergia", "alergias", "alérgico", "alérgica", "alérgeno", "alérgenos", "maní", "cacahuete", "allergien", "allergisch", "allergene", "erdnuss", "erdnüsse", "allergico", "allergica", "allergeni", "arachidi", "soia", "glutine", "amendoim", "glúten", "alergi", "kacang", "kedelai", "アレルギー", "ピーナッツ", "落花生", "大豆", "グルテン", "알레르기", "알러지", "땅콩", "대두", "글루텐", "过敏", "過敏", "花生", "麸质", "แพ้", "ถั่ว", "กลูเตน"],
+    },
+    {
+      pageFacts: ["openingHours"],
+      prepTime: true,
+      words: ["hours", "hour", "open", "opening", "opens", "close", "closing", "closes", "closed", "time", "when", "today", "tonight", "giờ", "mấy giờ", "mở cửa", "đóng cửa", "hôm nay", "tối nay", "khi nào", "lúc nào", "heure", "heures", "horaire", "horaires", "ouvert", "ouverte", "ouverts", "ouvre", "ouvrez", "fermé", "fermée", "ferme", "fermez", "quand", "ce soir", "hora", "horas", "horario", "horarios", "abierto", "abierta", "abren", "abre", "cierran", "cierra", "cerrado", "cuándo", "hoy", "esta noche", "uhr", "öffnungszeiten", "geöffnet", "offen", "öffnet", "schließt", "geschlossen", "wann", "heute", "orari", "orario", "aperto", "aperta", "apre", "chiude", "chiuso", "quando", "oggi", "horário", "horários", "aberto", "fecha", "fechado", "hoje", "jam", "buka", "tutup", "kapan", "hari ini", "営業", "時間", "何時", "開店", "閉店", "今日", "いつ", "영업", "몇 시", "시간", "언제", "오늘", "营业", "營業", "几点", "幾點", "开门", "開門", "关门", "關門", "时间", "什么时候", "今天", "เวลา", "เปิด", "ปิด", "กี่โมง", "วันนี้"],
+    },
+    {
+      pageFacts: ["payment"],
+      words: ["payment", "payments", "pay by", "pay with", "pay in", "card", "cards", "credit card", "cash", "transfer", "discount", "coupon", "voucher", "promo", "thanh toán", "trả bằng", "tiền mặt", "chuyển khoản", "thẻ", "mã giảm giá", "giảm giá", "khuyến mãi", "momo", "zalopay", "vnpay", "paiement", "payer par", "payer avec", "payer en", "carte bancaire", "par carte", "espèces", "liquide", "virement", "réduction", "code promo", "remise", "pago", "pagos", "pagar con", "pagar en", "tarjeta", "efectivo", "transferencia", "descuento", "cupón", "zahlung", "bezahlen mit", "zahlen mit", "karte", "kreditkarte", "bargeld", "überweisung", "rabatt", "gutschein", "pagamento", "pagare con", "carta di credito", "contanti", "bonifico", "sconto", "pagar com", "cartão", "dinheiro", "transferência", "desconto", "cupom", "pembayaran", "bayar pakai", "bayar dengan", "tunai", "kartu", "diskon", "kupon", "支払", "現金", "カード", "クレジット", "振込", "割引", "クーポン", "결제", "지불", "현금", "카드", "계좌이체", "할인", "쿠폰", "付款", "支付", "现金", "刷卡", "信用卡", "转账", "折扣", "优惠", "ชำระ", "จ่ายด้วย", "เงินสด", "บัตร", "โอน", "ส่วนลด", "คูปอง"],
+    },
+    {
+      pageFacts: ["delivery"],
+      words: ["deliver", "delivers", "delivered", "delivery", "deliveries", "delivering", "ship", "shipped", "shipping", "distance", "km", "fee", "fees", "far", "giao", "giao hàng", "phí", "phí ship", "xa", "livraison", "livraisons", "livrer", "livrez", "livré", "livrée", "frais", "loin", "entrega", "entregas", "envío", "domicilio", "reparto", "entregar", "lejos", "distancia", "liefern", "lieferung", "liefert", "liefergebühr", "versand", "entfernung", "weit", "consegna", "consegne", "consegnare", "distanza", "lontano", "taxa", "distância", "longe", "antar", "kirim", "pengiriman", "ongkir", "ongkos kirim", "jarak", "jauh", "配達", "出前", "デリバリー", "送料", "届け", "距離", "배달", "배송", "배달비", "거리", "外卖", "外賣", "送餐", "配送", "送货", "运费", "送到", "距离", "เดลิเวอรี่", "ค่าส่ง", "ส่ง", "ระยะทาง"],
+    },
+    {
+      pageFacts: ["addressAndPhone"],
+      words: ["where", "location", "located", "phone", "call", "contact", "zalo", "hotline", "directions", "ở đâu", "chỗ nào", "điện thoại", "số điện thoại", "sđt", "liên hệ", "où", "téléphone", "appeler", "contacter", "situé", "située", "dónde", "teléfono", "llamar", "ubicación", "ubicado", "wo", "telefon", "telefonnummer", "anrufen", "kontakt", "dove", "telefono", "chiamare", "onde", "telefone", "ligar", "contato", "di mana", "dimana", "telepon", "hubungi", "lokasi", "どこ", "場所", "電話", "連絡", "어디", "위치", "전화", "연락", "哪里", "哪裡", "在哪", "位置", "电话", "联系", "ที่ไหน", "โทร", "ติดต่อ"],
+    },
+  ];
+
+  /**
+   * Signs that a message orders rather than asks. Lists of dishes next to an order
+   * made a small model swap the items, so an order gets only the page's other facts.
+   * An item for a named person, as in "for Minh" or "cho An", or a number, is an order.
+   * So is an order verb in a message that does not ask a question.
+   */
+  static FOR_SOMEONE = /(?<![\p{L}\p{M}])(?:[Ff]or|[Cc]ho|[Pp]our|[Pp]ara|[Ff]ür|[Pp]er|[Uu]ntuk)\s+\p{Lu}/u;
+  static QUESTION_WORD = /(?<![\p{L}\p{M}])(?:nào|gì|mấy|bao nhiêu|sao|đâu|which|what|whats|what's|when|where|how|who|why|quel|quels|quelle|quelles|quoi|comment|combien|où|quand|qué|cuál|cuáles|cuánto|cuántos|cómo|dónde|cuándo|welche|welcher|welches|wie|wann|quali|quale|cosa|quais|qual|quanto|onde|apa|berapa|kapan|bagaimana)(?![\p{L}\p{M}])|何|どれ|どの|いつ|どこ|什么|哪|几|多少|무엇|뭐|어떤|언제|어디|อะไร|ไหน|เท่าไหร่|กี่/iu;
+  static ORDER_VERB = /(?<![\p{L}\p{M}])(?:add|order|want|i'd like|i would like|i'll have|give me|get me|thêm|đặt|lấy|gọi|cho mình|cho tôi|cho em|muốn|je veux|je voudrais|ajoute|ajoutez|commander|quiero|queremos|añade|pedir|möchte|bestellen|vorrei|aggiungi|quero|pesan|tambah)(?![\p{L}\p{M}])|注文|ください|下さい|お願い|我要|来一|주세요|주문|ขอ|สั่ง/iu;
+
+  /**
+   * Tell whether a message orders rather than asks: it uses an order verb and no
+   * question word, or it names someone or a number and asks nothing.
+   *
+   * :param text: The visitor's message.
+   * :return: True for an order.
+   */
+  static looksLikeOrder(text) {
+    if (App.QUESTION_WORD.test(text)) {
+      return false;
+    }
+    if (App.ORDER_VERB.test(text)) {
+      return true;
+    }
+    return !/[?？؟]/.test(text) && (App.FOR_SOMEONE.test(text) || /\d/.test(text));
+  }
+
+  /**
+   * Build the test for a topic's words. Words in scripts written without spaces, and
+   * Korean, whose endings join the word, match anywhere; the others as whole words.
+   *
+   * :param words: The topic's words.
+   * :return: A case-insensitive regular expression.
+   */
+  static topicPattern(words) {
+    const unspaced = /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/u;
+    const escape = (word) => word.normalize("NFC").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const whole = words.filter((word) => !unspaced.test(word)).map(escape);
+    const anywhere = words.filter((word) => unspaced.test(word)).map(escape);
+    const parts = [];
+    if (whole.length) {
+      parts.push(`(?<![\\p{L}\\p{M}\\p{N}])(?:${whole.join("|")})(?![\\p{L}\\p{M}\\p{N}])`);
+    }
+    if (anywhere.length) {
+      parts.push(anywhere.join("|"));
+    }
+    return new RegExp(parts.join("|"), "iu");
+  }
+
+  /**
+   * Give the facts that answer a visitor's message, found by the words it uses. NoKey
+   * adds them to the message, so a small model finds them next to the question rather
+   * than far back in the chat, where it tends to copy an earlier reply instead.
+   *
+   * :param text: The visitor's message.
+   * :param language: The message's language, such as "Vietnamese", or null.
+   * :return: The facts, one per line, or "" when the message asks about none.
+   */
+  static factsFor(text, language) {
+    const value = String(text ?? "").normalize("NFC");
+    // Vietnamese visitors need no English names next to the dishes.
+    const lists = App.menuLists(language !== "Vietnamese");
+    const pageFacts = App.factsIn(document);
+    const order = App.looksLikeOrder(value);
+    const facts = [];
+    for (const topic of App.TOPICS) {
+      if (!App.topicPattern(topic.words).test(value)) {
+        continue;
+      }
+      // Dish names next to an order make a small model swap its items.
+      const dishes = !order;
+      // One dish per line, as the reply should list them.
+      for (const name of dishes ? topic.lists || [] : []) {
+        facts.push(`${name}:\n${lists[name].map((dish) => `- ${dish}`).join("\n") || "- none"}`);
+      }
+      if (dishes && topic.allergens) {
+        facts.push(`allergens:\n${App.MENU.map((item) => `- ${item.name}: ${item.allergens}`).join("\n")}`);
+      }
+      for (const name of topic.pageFacts || []) {
+        if (pageFacts[name] && pageFacts[name].text) {
+          facts.push(`${name}: ${pageFacts[name].text}`);
+        }
+      }
+      if (topic.prepTime) {
+        facts.push(`preparation: an order is ready ${App.PREP_MINUTES} minutes after it is placed at the earliest.`);
+      }
+    }
+    if (!facts.length) {
+      return "";
+    }
+    return `facts for this question:\n${[...new Set(facts)].join("\n")}`;
   }
 
   /**

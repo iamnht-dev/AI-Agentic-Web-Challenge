@@ -961,9 +961,36 @@ textarea {
 }
 
 /* Once the model is ready, the header shows its state, so NoKey's own line steps back. */
-.chat-panel[data-ai="ready"] .chat-nokey,
-.chat-panel[data-ai="thinking"] .chat-nokey {
+.chat-panel[data-ai="ready"] .chat-nokey:not(:has(.nokey-has-advice)),
+.chat-panel[data-ai="thinking"] .chat-nokey:not(:has(.nokey-has-advice)) {
   display: none;
+}
+
+/* Lists and paragraphs in replies keep a compact rhythm inside the bubble. */
+#agent-app .ns-msg p {
+  margin: 0 0 6px;
+}
+
+#agent-app .ns-msg p:last-child {
+  margin-bottom: 0;
+}
+
+#agent-app .ns-msg ul,
+#agent-app .ns-msg ol {
+  margin: 4px 0 6px;
+  padding-left: 20px;
+}
+
+#agent-app .ns-msg li {
+  margin: 2px 0;
+}
+
+/* An answer the page gives from its own data, without the AI. */
+#agent-app .ns-msg.quick-answer .quick-tag {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: .75rem;
 }
 
 #agent-app {
@@ -1032,6 +1059,175 @@ textarea {
   box-shadow: none;
   color: var(--muted);
   font-size: .85rem;
+}
+
+/* The live bubble while a turn runs (chat-panel.js): the spinner and the step in words,
+   the model's plan under them, then the reply as it is typed. chat-panel.js sets its
+   width and height to fit what it holds, and they change with a transition, so the
+   chat never jumps. It has the answer's padding, border and widest size, so the answer
+   that replaces it appears in the same place, at the same size. */
+#agent-app .ns-msg.ns-turn-status.live-turn {
+  display: block;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+#agent-app .live-turn > .ns-turn-status-spinner,
+#agent-app .live-turn > .ns-turn-status-text {
+  display: none;
+}
+
+#agent-app .live-bubble {
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  border-bottom-left-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: .95rem;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+  transition: width .24s cubic-bezier(.3, .6, .3, 1), height .24s cubic-bezier(.3, .6, .3, 1);
+  animation: live-in .22s var(--ease-out);
+}
+
+#agent-app .live-inner {
+  width: max-content;
+}
+
+#agent-app .live-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: .85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+#agent-app .live-spinner {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--brand);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: live-spin 1.1s linear infinite;
+}
+
+#agent-app .live-words.is-new {
+  animation: live-words-in .3s ease-out;
+}
+
+#agent-app .live-dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: -3px;
+}
+
+#agent-app .live-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--brand);
+  opacity: .25;
+  animation: live-dot 1.4s ease-in-out infinite;
+}
+
+#agent-app .live-dots i:nth-child(2) {
+  animation-delay: .2s;
+}
+
+#agent-app .live-dots i:nth-child(3) {
+  animation-delay: .4s;
+}
+
+#agent-app .live-plan {
+  overflow: hidden;
+  margin-top: 3px;
+  padding-left: 22px;
+  color: var(--muted);
+  font-size: .8rem;
+  font-style: italic;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#agent-app .live-plan:empty,
+#agent-app .live-turn:not(.is-typing) .live-draft,
+#agent-app .live-turn.is-typing .live-head,
+#agent-app .live-turn.is-typing .live-plan {
+  display: none;
+}
+
+#agent-app .live-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  border-radius: 1px;
+  background: var(--brand);
+  animation: live-caret 1s steps(1) infinite;
+}
+
+/* While a turn runs, the chat follows the bubble at once: a smooth scroll for each
+   change would lag behind it. */
+#agent-app .ns-msgs:has(> .live-turn),
+#agent-app .ns-msgs.is-following {
+  scroll-behavior: auto;
+}
+
+/* The answer eases from the live bubble's size to its own (chat-panel.js settle). */
+#agent-app .ns-msg.is-settling {
+  overflow: hidden;
+}
+
+@keyframes live-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes live-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes live-dot {
+  0%, 70%, 100% {
+    opacity: .25;
+  }
+  35% {
+    opacity: 1;
+  }
+}
+
+@keyframes live-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes live-words-in {
+  from {
+    opacity: .25;
+  }
+}
+
+/* NoKey pauses the page's animations while the model works; the panel still opens and
+   closes then. */
+html.nokey-busy #assistant.chat-panel {
+  animation-play-state: running !important;
 }
 
 #agent-app .ns-msg table {
@@ -1252,5 +1448,16 @@ body > dialog pre {
     animation-duration: .01ms !important;
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  /* Looping at that speed would flicker: these stay still, and the words still change. */
+  #agent-app .live-spinner,
+  #agent-app .live-dots i,
+  #agent-app .live-caret {
+    animation: none !important;
+  }
+
+  #agent-app .live-dots i {
+    opacity: .6;
   }
 }

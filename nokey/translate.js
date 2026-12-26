@@ -112,9 +112,10 @@ export class ToolPrompt {
 
   /**
    * Build the JSON schema the model's answer must match. Every answer starts with a
-   * short plan and an explicit choice, "call a tool" or "reply", which small models make
-   * far more reliably than an implicit one. A reply names its language right before its
-   * text, which keeps small models in the visitor's language.
+   * short plan, then "next": the name of the tool to call, or "reply". Small models pick
+   * the right tool far more reliably by name than with an implicit choice. A reply names
+   * its language right before its text, which keeps small models in the visitor's
+   * language.
    *
    * :param tools: The function definitions from usableTools().
    * :return: The schema.
@@ -134,37 +135,34 @@ export class ToolPrompt {
     if (tools.length === 0) {
       return reply;
     }
-    const calls = [];
+    const branches = [];
     for (const fn of tools) {
-      calls.push({
+      branches.push({
         type: "object",
         properties: {
-          name: {const: fn.name},
-          arguments: ToolPrompt.cleanSchema(fn.parameters),
+          plan: ToolPrompt.PLAN,
+          next: {const: fn.name},
+          tool_calls: {
+            type: "array",
+            minItems: 1,
+            maxItems: ToolPrompt.MAX_CALLS,
+            items: {
+              type: "object",
+              properties: {
+                name: {const: fn.name},
+                arguments: ToolPrompt.cleanSchema(fn.parameters),
+              },
+              required: ["name", "arguments"],
+              additionalProperties: false,
+            },
+          },
         },
-        required: ["name", "arguments"],
+        required: ["plan", "next", "tool_calls"],
         additionalProperties: false,
       });
     }
     return {
-      anyOf: [
-        {
-          type: "object",
-          properties: {
-            plan: ToolPrompt.PLAN,
-            next: {const: "call a tool"},
-            tool_calls: {
-              type: "array",
-              minItems: 1,
-              maxItems: ToolPrompt.MAX_CALLS,
-              items: calls.length === 1 ? calls[0] : {anyOf: calls},
-            },
-          },
-          required: ["plan", "next", "tool_calls"],
-          additionalProperties: false,
-        },
-        reply,
-      ],
+      anyOf: [...branches, reply],
     };
   }
 
@@ -224,13 +222,16 @@ export class ToolPrompt {
   }
 
   /**
-   * Write the instructions NoKey adds to the system prompt: the tools and the two answer
-   * shapes.
+   * Write the instructions NoKey adds to the system prompt: the tools, the answer shapes
+   * and the site's examples.
    *
    * :param tools: The function definitions from usableTools().
+   * :param examples: The site's examples, as [{visitor, note, answer, result, reply}], or
+   *   undefined. An example whose answer calls a tool can go on with the tool's result,
+   *   as the model reads it, and the reply to the visitor after it.
    * :return: The text to add.
    */
-  static toolInstructions(tools) {
+  static toolInstructions(tools, examples) {
     const lines = [];
     if (tools.length) {
       lines.push("TOOLS. You can call these tools. Each has a name, what it does, and its arguments.");
@@ -240,16 +241,34 @@ export class ToolPrompt {
       }
       lines.push("");
     }
-    lines.push("HOW TO ANSWER. Answer with JSON only, in one of these shapes. Start with \"plan\": a few words on what the visitor wants, then \"next\".");
+    lines.push("HOW TO ANSWER. Answer with JSON only. Start with \"plan\": a few words on what the visitor wants. Then \"next\": the name of the tool to call, or \"reply\".");
     if (tools.length) {
-      lines.push(`{"plan":"<a few words>","next":"call a tool","tool_calls":[{"name":"<tool name>","arguments":{...}}]} when a tool must do or read something. Call a tool whenever the visitor asks you to do something, such as adding to the order or placing it: a reply alone does nothing. You may list up to ${ToolPrompt.MAX_CALLS} calls, such as one per person in a group. Their results come back in the next message.`);
+      lines.push(`{"plan":"<a few words>","next":"<tool name>","tool_calls":[{"name":"<the same tool name>","arguments":{...}}]} to call a tool. Call a tool whenever the visitor asks you to do something, such as adding to the order or placing it: a reply alone does nothing. You may list up to ${ToolPrompt.MAX_CALLS} calls of that tool. Their results come back in the next message.`);
     }
     lines.push("{\"plan\":\"<a few words>\",\"next\":\"reply\",\"language\":\"<the visitor's language>\",\"reply\":\"<text in that language>\"} to answer the visitor, in short Markdown.");
     if (tools.length) {
-      lines.push("Call a tool first whenever you need a fact. Never put a fact in a reply that no tool result or the visitor gave you.");
+      lines.push("Call a tool first whenever you need a fact you do not have yet. Never put a fact in a reply that no tool result, no note from the page and no visitor message gave you.");
     }
     lines.push(ToolPrompt.LANGUAGE_RULE);
-    lines.push("LENGTH: keep each reply short: one to three sentences, or a short list.");
+    lines.push("FORMAT: keep each reply short. When a reply names several dishes, people or amounts, put each on its own line as a Markdown list item that starts with \"- \". Do not use emoji.");
+    const known = new Set(tools.map((fn) => fn.name));
+    const usable = (examples || []).filter((example) => example && typeof example.visitor === "string" && example.answer
+      && (example.answer.next === "reply" || known.has(example.answer.next)));
+    if (usable.length) {
+      lines.push("");
+      lines.push("EXAMPLES of good answers. The names, addresses and numbers in them are only examples: use what the visitor and the page give you.");
+      for (const example of usable) {
+        lines.push(`Visitor: ${example.visitor}`);
+        if (example.note) {
+          lines.push(`[From the page, not from the visitor: ${example.note}]`);
+        }
+        lines.push(`Answer: ${JSON.stringify(example.answer)}`);
+        if (example.answer.next !== "reply" && typeof example.result === "string" && example.reply && example.reply.next === "reply") {
+          lines.push(`Result of ${example.answer.next}:\n${example.result}`);
+          lines.push(`Answer: ${JSON.stringify(example.reply)}`);
+        }
+      }
+    }
     return lines.join("\n");
   }
 
@@ -531,9 +550,10 @@ export class ToolPrompt {
    * :param memory: A Map of the model's raw answers by AnswerMemory key, or undefined.
    * :param noteFor: A function (visitor message's place, text) that returns a note from
    *   the page to add to that message, or "", or undefined for none.
+   * :param examples: The site's examples for the system prompt, or undefined.
    * :return: The messages to send to the model.
    */
-  static messages(messages, tools, memory, noteFor) {
+  static messages(messages, tools, memory, noteFor, examples) {
     const names = new Map();
     const out = [];
     const push = (role, content) => {
@@ -544,7 +564,7 @@ export class ToolPrompt {
         out.push({role: role, content: content});
       }
     };
-    const extra = ToolPrompt.toolInstructions(tools);
+    const extra = ToolPrompt.toolInstructions(tools, examples);
     let system = false;
     let visitor = "";
     let visitorCount = 0;
@@ -566,7 +586,7 @@ export class ToolPrompt {
             calls.push({name: fn.name, arguments: ToolPrompt.parsedArguments(fn.arguments)});
           }
           const raw = memory?.get(AnswerMemory.callKey(message.tool_calls[0].id));
-          push("assistant", raw ?? JSON.stringify({plan: "use a tool", next: "call a tool", tool_calls: calls}));
+          push("assistant", raw ?? JSON.stringify({plan: "use a tool", next: calls[0].name, tool_calls: calls}));
         } else {
           const text = ToolPrompt.text(message.content);
           const raw = memory?.get(AnswerMemory.replyKey(text));
@@ -721,6 +741,47 @@ export class ToolPrompt {
   }
 
   /**
+   * Take emoji out of reply text. The prompt asks for none, but small models still add
+   * some, and parts of flags such as a lone "🇻".
+   *
+   * :param text: Reply text, whole or a piece of it.
+   * :return: The text without emoji, with no double spaces left where they were.
+   */
+  static withoutEmoji(text) {
+    return String(text ?? "")
+      .replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\u{1F3FB}-\u{1F3FF}\uFE0F\u20E3\u200D]/gu, "")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/[ \t]+\n/g, "\n");
+  }
+
+  /**
+   * Read what a partly written answer says so far, to show the visitor what the model
+   * is doing while it writes: its plan, then its next step.
+   *
+   * :param raw: The answer's text so far.
+   * :return: {plan, next}: the plan as far as it is written, or ""; and the name of the
+   *   tool to call, or "reply", or null until the model has written it in full.
+   */
+  static progressOf(raw) {
+    const text = String(raw ?? "");
+    // The plan is the answer's first key. Inside a reply, its quotes would be escaped.
+    const plan = /\{\s*"plan"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(text);
+    const next = /"next"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text);
+    const read = (body) => {
+      const whole = body.replace(/\\u[0-9a-fA-F]{0,3}$|\\$/, "");
+      try {
+        return JSON.parse(`"${whole}"`);
+      } catch {
+        return whole.replace(/\\(.)/g, "$1");
+      }
+    };
+    return {
+      plan: plan ? read(plan[1]) : "",
+      next: next ? read(next[1]) : null,
+    };
+  }
+
+  /**
    * Read the model's answer.
    *
    * :param raw: The model's text.
@@ -857,7 +918,8 @@ export class AnswerMemory {
    * :return: The key.
    */
   static replyKey(text) {
-    return `reply:${text}`;
+    // The visitor gets the reply without emoji, and the runtime sends that text back.
+    return `reply:${ToolPrompt.withoutEmoji(text).replace(/\s+/g, " ").trim()}`;
   }
 
   /**
