@@ -1097,99 +1097,22 @@ class AgentifiedSiteTest {
   }
 
   /**
-   * The chat panel keeps the methods site.js calls, and each suggestion in index.html
-   * gets an answer from the menu, one item per line, with a note in its own language.
+   * The chat panel keeps the methods site.js calls, and the page answers no question by
+   * itself: each suggestion only sends its words to the assistant.
    */
-  static async testQuickAnswers() {
+  static async testEveryAnswerComesFromTheAssistant() {
     const { ChatPanel } = await import("../chat-panel.js");
-    for (const name of ["start", "open", "close", "toggleSettings", "showAi", "chatReady", "quickAnswer"]) {
+    for (const name of ["start", "open", "close", "toggleSettings", "showAi", "chatReady", "watchTurns", "typed"]) {
       assert.equal(typeof ChatPanel[name], "function", `ChatPanel.${name}`);
     }
+    for (const name of ["QUICK", "quickAnswer", "showAnswer", "tryKnown"]) {
+      assert.equal(ChatPanel[name], undefined, `ChatPanel.${name} answered questions without the assistant`);
+    }
+    assert.equal(App.factsFor, undefined);
     const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-    const chips = [...html.matchAll(/data-quick="([^"]+)" lang="([^"]+)"/g)];
-    assert.ok(chips.length >= 4, "the suggestions name their quick answer and language");
-    for (const [, quick, lang] of chips) {
-      assert.equal(typeof ChatPanel.QUICK[quick], "function", quick);
-      assert.ok(ChatPanel.QUICK_TAGS[lang], lang);
-    }
-    const notSpicy = ChatPanel.QUICK["not-spicy"]();
-    assert.deepEqual(notSpicy.items, ["Cơm tấm sườn", "Cơm tấm sườn bì chả", "Cơm tấm gà nướng", "Cơm tấm chay", "Trứng ốp la", "Canh khổ qua"]);
-    assert.equal(notSpicy.outro, "Món cay duy nhất: Cơm tấm sườn sả ớt.");
-    assert.deepEqual(ChatPanel.QUICK.vegetarian().items, ["Cơm tấm chay (végan)", "Trứng ốp la"]);
-    assert.deepEqual(ChatPanel.QUICK.hours().items, [
-      `営業時間：毎日 ${App.clock(App.OPEN)}〜${App.clock(App.CLOSE)}（ベトナム時間）`,
-      `受け取り・配達の最終時刻：${App.clock(App.LAST_ORDER)}`,
-    ]);
-    // The group suggestion fills the order through the page, one line per person.
-    const group = ChatPanel.QUICK["group-demo"]();
-    assert.deepEqual(group.items, ["Minh: 1 × Cơm tấm sườn bì chả", "Lan: 1 × Cơm tấm chay"]);
-    assert.equal(group.outro, `Subtotal: ${App.money(100000)}`);
-    App.page.lines = [];
-    App.page.version += 1;
-    App.page.renderCart();
-  }
-
-  /**
-   * The page adds the facts that answer a question to the visitor's message, matched by
-   * its words in several languages, and adds nothing when it asks about none of them.
-   */
-  static async testFactsForQuestions() {
-    // The stand-in has no text: give the page facts the words index.html has.
-    const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-    for (const id of Object.values(App.FACTS)) {
-      const found = html.match(new RegExp(`id="${id}"[^>]*>([^<]*)<`));
-      document.getElementById(id).textContent = found ? found[1] : "";
-    }
-    const vietnamese = App.factsFor("Món nào không cay?", "Vietnamese");
-    assert.match(vietnamese, /^facts for this question:\nspicy \(cay\):\n- Cơm tấm sườn sả ớt\nnotSpicy \(không cay\):\n- Cơm tấm sườn\n- Cơm tấm sườn bì chả\n- Cơm tấm gà nướng\n- Cơm tấm chay\n/);
-    // Vietnamese visitors get no English names; others do.
-    assert.doesNotMatch(vietnamese, /Grilled/);
-    const french = App.factsFor("Quels plats sont sans sauce de poisson ?", "French");
-    assert.match(french, /withFishSauce \(có nước mắm\):\n- Cơm tấm sườn \(Broken rice with grilled pork chop\)\n/);
-    assert.match(french, /withoutFishSauce \(không nước mắm\):\n- Cơm tấm chay \(Vegetarian broken rice plate\)\n- Trứng ốp la/);
-    assert.match(App.factsFor("支払い方法は？", "Japanese"), /payment: Pay cash on pickup or delivery\. We don't take cards, transfers or discount codes\./);
-    assert.match(App.factsFor("営業時間は？", "Japanese"), /openingHours: Open every day, 6:00 to 21:00 Vietnam time\./);
-    assert.match(App.factsFor("Tengo alergia al cacahuete", "Spanish"), /allergens:\n- Cơm tấm sườn: Fish \(fish sauce\)\n.*kitchen: Our dressing/s);
-    assert.match(App.factsFor("Which dishes are vegetarian for Lan?", "English"), /vegetarianPlates \(đĩa cơm chay\):\n- Cơm tấm chay \(Vegetarian broken rice plate\)/);
-    // An order gets no dish lists, which made a small model swap its items.
-    for (const text of [
-      "A sườn bì chả for Minh and a vegetarian plate for Lan",
-      "Can you add a vegetarian plate for Lan?",
-      "Cho mình 1 cơm tấm chay",
-      "ベジタリアンのプレートをください",
-    ]) {
-      assert.equal(App.factsFor(text, null), "", text);
-    }
-    // A delivery gets the fees, never the restaurant's own address.
-    const delivery = App.factsFor("Please deliver it to 12 Lê Lợi under 2 km", "English");
-    assert.match(delivery, /delivery: We deliver up to 4 km away/);
-    assert.doesNotMatch(delivery, /Hẻm Hoa Mai/);
-    // Words inside other words do not count: "các" is not "cá" (fish).
-    for (const text of ["How much does each of us pay?", "Cho mình xem các món", "Thanks!", "ありがとう"]) {
-      assert.equal(App.factsFor(text, null), "", text);
-    }
-    // A question with a number or a name is still a question.
-    assert.match(App.factsFor("Món nào không cay cho 2 người?", "Vietnamese"), /notSpicy/);
-  }
-
-  /**
-   * While a turn runs, the chat names the step in the visitor's words: each tool the
-   * front agent can call has its own words, found from the name the runtime shows.
-   */
-  static async testLiveStepsNameEachTool() {
-    const { ChatPanel } = await import("../chat-panel.js");
-    const { config } = await AgentifiedSiteTest.load();
-    for (const agent of config.tools) {
-      for (const tool of agent.tools || []) {
-        if (tool.startsWith("website_")) {
-          assert.ok(ChatPanel.STEPS[tool], `ChatPanel.STEPS has words for ${tool}`);
-          // The runtime shows "website_add_to_cart" as "Website Add To Cart".
-          const shown = tool.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-          assert.equal(ChatPanel.stepForTool(shown), ChatPanel.STEPS[tool]);
-        }
-      }
-    }
-    assert.equal(ChatPanel.stepForTool("Some Partner Tool"), ChatPanel.STEPS.tool);
+    assert.doesNotMatch(html, /data-quick=/);
+    const source = await readFile(new URL("../site.js", import.meta.url), "utf8");
+    assert.doesNotMatch(source, /settle:/);
   }
 
   /**
@@ -1204,39 +1127,6 @@ class AgentifiedSiteTest {
     App.page.lines = [];
     App.page.version += 1;
     App.page.renderCart();
-  }
-
-  /**
-   * Questions the menu can settle name the right dishes. A small model answered "what
-   * soups are there" with the vegetarian plates, and "which is cheapest" with them too.
-   */
-  static async testMenuAnswers() {
-    const { Answers } = await import("../answers.js");
-    const { ChatPanel } = await import("../chat-panel.js");
-    assert.equal(typeof ChatPanel.tryKnown, "function");
-    assert.equal(typeof ChatPanel.showAnswer, "function");
-    const soup = Answers.reply("có các loại canh nào");
-    assert.equal(soup.lang, "vi");
-    assert.deepEqual(soup.items, [`Canh khổ qua (${App.money(20000)})`]);
-    assert.equal(soup.intro, "Chỉ có một món canh:");
-    assert.ok(!soup.items.some((item) => /chay|Trứng/.test(item)));
-    const cheap = Answers.reply("món nào rẻ nhất");
-    assert.deepEqual(cheap.items, [`Trà đá (${App.money(3000)})`]);
-    const food = Answers.reply("1 món ăn rẻ nhất ko phải nước uống");
-    assert.deepEqual(food.items, [`Trứng ốp la (${App.money(8000)})`]);
-    assert.match(food.intro, /không tính nước uống/);
-    assert.deepEqual(Answers.reply("món nào đắt nhất").items, [`Cơm tấm sườn bì chả (${App.money(60000)})`]);
-    assert.deepEqual(Answers.reply("what soups do you have").items, [`Canh khổ qua (${App.money(20000)})`]);
-    assert.match(Answers.reply("Quels plats sont sans sauce de poisson ?").intro, /Sans sauce de poisson/);
-    assert.ok(Answers.reply("Quels plats sont sans sauce de poisson ?").items.includes("Cơm tấm chay"));
-    assert.ok(!Answers.reply("Quels plats sont sans sauce de poisson ?").items.includes("Cơm tấm sườn"));
-    assert.match(Answers.reply("支払い方法は？").intro, /現金のみ/);
-    assert.doesNotMatch(Answers.reply("支払い方法は？").intro, /现金|Transfer/);
-    assert.equal(Answers.reply("Cho mình 1 canh khổ qua"), null);
-    assert.equal(Answers.reply("A sườn bì chả for Minh and a vegetarian plate for Lan"), null);
-    const settled = Answers.settle({messages: [{role: "user", content: "có các loại canh nào"}]});
-    assert.match(settled.text, /^- Canh khổ qua/m);
-    assert.equal(Answers.settle({messages: [{role: "user", content: "hello"}, {role: "tool", content: "{}"}]}), null);
   }
 
   /**
@@ -1275,8 +1165,6 @@ test("a visitor typing in the page's form keeps focus when a consent card appear
 test("an approved irreversible call stores the record", AgentifiedSiteTest.testApprovedIrreversibleCall);
 test("the bill is split by person and adds up to the total", AgentifiedSiteTest.testGroupSplit);
 test("the chat asks for a key only when the site needs one from the visitor", AgentifiedSiteTest.testNeedsKey);
-test("the suggestions get answers from the menu, one item per line", AgentifiedSiteTest.testQuickAnswers);
-test("a question the menu can answer is answered from the menu, not by repeating another list", AgentifiedSiteTest.testMenuAnswers);
-test("a question in any of several languages gets the facts that answer it, and only those", AgentifiedSiteTest.testFactsForQuestions);
+test("every answer comes from the assistant; the page answers no question itself", AgentifiedSiteTest.testEveryAnswerComesFromTheAssistant);
 test("a changed order says it is not placed yet", AgentifiedSiteTest.testChangedOrderIsNotPlaced);
 test("the live line names what each of the assistant's tools does", AgentifiedSiteTest.testLiveStepsNameEachTool);

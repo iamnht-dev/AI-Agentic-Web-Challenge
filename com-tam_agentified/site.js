@@ -4,7 +4,6 @@
 // reviewDetails() below uses App, the class the page script exports. This is the URL
 // index.html loads it from, so both share the one page object.
 import { App } from "./script.js";
-import { Answers } from "./answers.js";
 // NoKey answers the default router's requests with a model in this browser, so a
 // visitor can chat with no key. It must be installed before the runtime boots.
 import { NoKey } from "./nokey/nokey.js";
@@ -74,16 +73,6 @@ export class AssistantMount {
       console.error("Assistant startup failed", error);
       return null;
     }
-  }
-
-  /**
-   * Tell whether the visitor saved their own AI provider key.
-   *
-   * :return: True when the runtime has a real key.
-   */
-  static hasVisitorKey() {
-    const engine = AssistantMount.engine;
-    return !!engine && !!engine.byokKey && engine.byokKey !== "demo";
   }
 
   /**
@@ -352,12 +341,8 @@ if (typeof window !== "undefined") {
       note: "the menu and the restaurant's facts; the order is not included, so read the tool again for the order and its version",
       result: App.staticFacts(),
     }),
-    // What changes, the order and the time, comes with each new message instead, with
-    // the facts that answer it, so a small model finds them next to the question.
-    contextNote: (message, language) => [App.page.orderNote(), App.factsFor(message, language)].filter(Boolean).join("\n"),
-    // Questions the menu can answer exactly, such as which soups there are or which dish
-    // is cheapest. The model repeats earlier lists for these.
-    settle: (request) => Answers.settle(request),
+    // What changes, the order and the time, comes with each new message instead.
+    contextNote: () => App.page.orderNote(),
     // Examples of good answers for small models, with names that are clearly examples.
     examples: [
       {
@@ -417,8 +402,6 @@ if (typeof window !== "undefined") {
       },
     ],
   });
-  // The suggestions ask the AI when it can answer; otherwise the page answers them.
-  ChatPanel.isAiReady = () => NoKey.isReady() || AssistantMount.hasVisitorKey();
   NoKey.renderSettings(document.querySelector("#nokey-settings"));
   await AssistantMount.start();
 }

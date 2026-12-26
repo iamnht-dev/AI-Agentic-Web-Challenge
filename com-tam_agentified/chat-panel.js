@@ -1,10 +1,7 @@
 // The chat popup: a round launcher in the corner that opens Cô Ba's chat panel, with
 // suggestions to start from and NoKey's status in the header. The runtime fills the
-// panel's chat; this file opens, closes and labels it. When the AI can't answer yet, or
-// can't run on this device, the suggestions get answers from the page's own data.
-import { App } from "./script.js";
-import { Answers } from "./answers.js";
-import { EnterKey } from "./runtime/enter-key.js";
+// panel's chat; this file opens, closes and labels it, and shows each turn as it runs.
+// Every answer comes from the assistant: the page answers no question itself.
 
 /**
  * Opens and closes the chat panel and keeps its header in step with the on-device AI.
@@ -22,7 +19,7 @@ export class ChatPanel {
     ready: "On your device · no key",
     thinking: "Thinking on your device…",
     error: "On-device AI could not start",
-    unsupported: "Quick answers only on this device",
+    unsupported: "On-device AI isn't available in this browser",
   };
 
   static panel = null;
@@ -62,188 +59,6 @@ export class ChatPanel {
    * replaces it. Loaded once the runtime has booted.
    */
   static renderMarkdown = null;
-
-  /**
-   * Tells whether the AI can answer now. site.js sets it once the assistant boots.
-   */
-  static isAiReady = () => false;
-
-  /**
-   * The suggestions' answers from the page's data, in each suggestion's language, as
-   * {intro, items, outro}: always right, instant, and with no AI. Questions about facts
-   * the page knows always get these. The group order goes to the AI when it can answer,
-   * since it shows the assistant acting on the page.
-   */
-  static QUICK = {
-    "not-spicy": () => ({
-      intro: "Món không cay:",
-      items: ChatPanel.dishes().filter((item) => !item.spicy).map((item) => item.name),
-      outro: `Món cay duy nhất: ${ChatPanel.dishes().filter((item) => item.spicy).map((item) => item.name).join(", ")}.`,
-    }),
-    "group-demo": () => {
-      const result = App.page.addItems([
-        {id: "suon-bi-cha", quantity: 1, person: "Minh"},
-        {id: "chay", quantity: 1, person: "Lan"},
-      ]);
-      if (!result.ok) {
-        return {intro: result.reason, items: []};
-      }
-      return {
-        intro: "Added to your order:",
-        items: [`Minh: 1 × ${App.findItem("suon-bi-cha").name}`, `Lan: 1 × ${App.findItem("chay").name}`],
-        outro: `Subtotal: ${result.cart.subtotal}`,
-      };
-    },
-    "vegetarian": () => ({
-      intro: "Plats végétariens :",
-      items: ChatPanel.dishes().filter((item) => /vegetarian|vegan/i.test(item.dietary))
-        .map((item) => (/vegan/i.test(item.dietary) ? `${item.name} (végan)` : item.name)),
-    }),
-    "hours": () => ({
-      intro: "",
-      items: [
-        `営業時間：毎日 ${App.clock(App.OPEN)}〜${App.clock(App.CLOSE)}（ベトナム時間）`,
-        `受け取り・配達の最終時刻：${App.clock(App.LAST_ORDER)}`,
-      ],
-    }),
-  };
-
-  /**
-   * The menu's plates and sides, without the drinks: the suggestions ask about dishes.
-   *
-   * :return: The menu items that are not drinks.
-   */
-  static dishes() {
-    return App.MENU.filter((item) => item.category !== "drink");
-  }
-
-  /**
-   * Suggestions the AI answers when it can, rather than the page.
-   */
-  static AI_SUGGESTIONS = new Set(["group-demo"]);
-
-  /**
-   * The note under a page answer, in the suggestion's language.
-   */
-  static QUICK_TAGS = {
-    vi: "Trả lời nhanh từ menu · không dùng AI",
-    en: "Quick answer from the menu · no AI",
-    fr: "Réponse rapide du menu · sans IA",
-    ja: "メニューからの自動回答 · AI 不使用",
-  };
-
-  /**
-   * Show a suggestion and the page's answer in the chat, one item per line.
-   *
-   * :param chip: The suggestion's button.
-   */
-  static quickAnswer(chip) {
-    const messages = document.querySelector("#ns-msgs");
-    const make = ChatPanel.QUICK[chip.dataset.quick];
-    if (!messages || !make) {
-      return;
-    }
-    const content = make();
-    const question = document.createElement("div");
-    question.className = "ns-msg user";
-    question.textContent = chip.textContent;
-    const answer = document.createElement("div");
-    answer.className = "ns-msg bot quick-answer";
-    answer.setAttribute("lang", chip.lang || "en");
-    if (content.intro) {
-      const intro = document.createElement("p");
-      intro.textContent = content.intro;
-      answer.append(intro);
-    }
-    if (content.items.length) {
-      const list = document.createElement("ul");
-      for (const entry of content.items) {
-        const item = document.createElement("li");
-        item.textContent = entry;
-        list.append(item);
-      }
-      answer.append(list);
-    }
-    if (content.outro) {
-      const outro = document.createElement("p");
-      outro.textContent = content.outro;
-      answer.append(outro);
-    }
-    const tag = document.createElement("small");
-    tag.className = "quick-tag";
-    tag.textContent = ChatPanel.QUICK_TAGS[chip.lang] || ChatPanel.QUICK_TAGS.en;
-    answer.append(tag);
-    messages.append(question, answer);
-    messages.scrollTop = messages.scrollHeight;
-  }
-
-  /**
-   * Show a question the menu itself answered, the same way as a suggestion's answer.
-   *
-   * :param text: The visitor's message.
-   * :param content: The answer from Answers.reply(): intro, items, outro and lang.
-   */
-  static showAnswer(text, content) {
-    const messages = document.querySelector("#ns-msgs");
-    if (!messages) {
-      return;
-    }
-    const question = document.createElement("div");
-    question.className = "ns-msg user";
-    question.textContent = text;
-    const answer = document.createElement("div");
-    answer.className = "ns-msg bot quick-answer";
-    answer.setAttribute("lang", content.lang || "en");
-    if (content.intro) {
-      const intro = document.createElement("p");
-      intro.textContent = content.intro;
-      answer.append(intro);
-    }
-    if (content.items.length) {
-      const list = document.createElement("ul");
-      for (const entry of content.items) {
-        const item = document.createElement("li");
-        item.textContent = entry;
-        list.append(item);
-      }
-      answer.append(list);
-    }
-    if (content.outro) {
-      const outro = document.createElement("p");
-      outro.textContent = content.outro;
-      answer.append(outro);
-    }
-    const tag = document.createElement("small");
-    tag.className = "quick-tag";
-    tag.textContent = ChatPanel.QUICK_TAGS[content.lang] || ChatPanel.QUICK_TAGS.en;
-    answer.append(tag);
-    messages.append(question, answer);
-    messages.scrollTop = messages.scrollHeight;
-  }
-
-  /**
-   * Answer from the menu when the question is one the menu can settle, and stop the
-   * model from answering it. A small model repeats an earlier list: asked which soups
-   * there are, it answered with the vegetarian plates.
-   *
-   * :param event: The keydown or the send button's click, in the capture phase.
-   */
-  static tryKnown(event) {
-    const input = document.querySelector("#ns-input");
-    const busy = document.querySelector(".ns-inputbar")?.dataset.turnActive === "true";
-    if (!input || busy) {
-      return;
-    }
-    const text = input.value.trim();
-    const content = Answers.reply(text);
-    if (!content) {
-      return;
-    }
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    input.value = "";
-    ChatPanel.showAnswer(text, content);
-  }
 
   /**
    * Connect the launcher, the panel's buttons and the AI status. Call it once, before
@@ -791,14 +606,6 @@ export class ChatPanel {
     const placeholder = "Ask in any language…";
     input.setAttribute("placeholder", placeholder);
     input.setAttribute("aria-label", "Message to Cô Ba");
-    // Before the runtime's own listeners, so a question the menu can answer never reaches
-    // the model.
-    input.addEventListener("keydown", (event) => {
-      if (EnterKey.sendsMessage(event)) {
-        ChatPanel.tryKnown(event);
-      }
-    }, true);
-    send.addEventListener("click", (event) => ChatPanel.tryKnown(event), true);
     new MutationObserver(() => {
       if (input.getAttribute("placeholder") === "Type a request…") {
         input.setAttribute("placeholder", placeholder);
@@ -806,11 +613,6 @@ export class ChatPanel {
     }).observe(input, {attributes: true, attributeFilter: ["placeholder"]});
     for (const chip of suggestions.querySelectorAll(".chip")) {
       chip.addEventListener("click", () => {
-        const quick = chip.dataset.quick;
-        if (quick && (!ChatPanel.AI_SUGGESTIONS.has(quick) || !ChatPanel.isAiReady())) {
-          ChatPanel.quickAnswer(chip);
-          return;
-        }
         input.value = chip.textContent;
         input.dispatchEvent(new Event("input", {bubbles: true}));
         send.click();

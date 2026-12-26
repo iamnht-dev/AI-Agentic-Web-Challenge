@@ -34,9 +34,6 @@ paid, cooked or delivered.
 - **Watch it work.** While the model works, the chat shows each step ("Reading your
   message", "Adding to your order", "Checking the result"), the model's own short plan as
   it writes it, then the reply as it is typed.
-- **Instant answers with no AI.** The suggested questions about spiciness, vegetarian
-  dishes and opening hours are answered at once from the menu, and also work on phones and
-  in browsers that can't run the model.
 
 ## Add NoKey to a site
 
@@ -81,10 +78,6 @@ instructions ahead and adding the current state to each message.
   change are read once; what changes (here, the current order) comes with each message.
   Earlier answers go back to the model exactly as it wrote them, so it reuses its cache
   instead of reading the conversation again.
-- **Facts next to the question.** A site can add the facts that answer a message to it.
-  Cô Ba matches words in a dozen languages, so "Món nào không cay?" arrives with the list
-  of dishes that aren't spicy. Small models answer from a list next to the question far
-  better than from one read minutes earlier.
 - **Progress the page can show.** `nokey:progress` events say whether the model is reading,
   planning (with its plan so far), calling a tool, or writing.
 - **Guards for small models.** A repeated tool call becomes a reply, a reply cut off before
@@ -104,7 +97,7 @@ in Chrome, plugged in, with Qwen3 1.7B and Cô Ba's real agent network:
 | Instructions read ahead at page load | 17–45 s, once per visit, in the background |
 | Simple question ("Món nào không cay?") | first words after 2–3 s, full answer after 5–6 s |
 | Group order for 3 people | order filled after 4–5 s, reply complete after about 12 s |
-| Five-message test: group order, bill split, not spicy (Vietnamese), no fish sauce (French), payment (Japanese) | All five had the right facts. The Japanese answer mixed in a Chinese word and an English one. |
+| Eight-question test in Vietnamese, English, French and Japanese, answered by the model alone | 5 right: soups, group order for 3, bill split, no fish sauce (French), payment (Japanese). 3 wrong: "not spicy" got the vegetarian list, and both "cheapest" questions named a dearer dish or a drink. |
 | Requests to other hosts during a chat | None. Only the one-time model download goes out. |
 | With a game running on the same GPU | 10–13 tokens/s writing, and the chat's animations stutter |
 | On battery | as low as 4–6 tokens/s writing |
@@ -113,11 +106,13 @@ in Chrome, plugged in, with Qwen3 1.7B and Cô Ba's real agent network:
 ## Limits
 
 - The model runs only in browsers with WebGPU: Chrome or Edge on a computer. Phones and
-  other browsers get the instant answers, or can use their own key in the settings.
+  other browsers can use their own key in the settings.
 - Without Cross-Origin Storage, which browsers don't ship yet, each site downloads its own
   copy of the model.
-- A 1.7B model still makes mistakes. The site works out every price, fee and share, and
-  its confirmation dialog shows the real order before anything is placed.
+- A 1.7B model still makes mistakes, most often on questions that need a filter or a
+  comparison, such as "not spicy" or "cheapest". The site works out every price, fee and
+  share, and its confirmation dialog shows the real order before anything is placed.
+- Every answer comes from the model: the site answers no question with code of its own.
 - The conformance check can't see a model in the browser, so it tests the page with a
   visitor's key. It passes, with a warning that says so.
 - Agent-to-agent calls between two NoKey sites are not tested yet.

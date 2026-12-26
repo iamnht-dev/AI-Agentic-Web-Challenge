@@ -499,35 +499,6 @@ export class NoKey {
   }
 
   /**
-   * An exact answer the site can give for this request, when it installed a settle
-   * function. Used for questions the menu itself can answer, so the model is not asked.
-   *
-   * :param request: The chat-completions body.
-   * :return: {kind: "reply", text} or {kind: "calls", calls}, or null.
-   */
-  static knownAnswer(request) {
-    const settle = NoKey.options && NoKey.options.settle;
-    if (typeof settle !== "function") {
-      return null;
-    }
-    try {
-      const answer = settle(request);
-      if (!answer) {
-        return null;
-      }
-      if (answer.kind === "reply" && typeof answer.text === "string" && answer.text.trim()) {
-        return answer;
-      }
-      if (answer.kind === "calls" && Array.isArray(answer.calls) && answer.calls.length) {
-        return answer;
-      }
-    } catch {
-      // A broken settle must not stop the model from answering.
-    }
-    return null;
-  }
-
-  /**
    * Start answering one chat-completions request with the local model.
    *
    * :param init: The request's init, with its JSON body and signal.
@@ -544,13 +515,6 @@ export class NoKey {
       request = JSON.parse(init && init.body ? init.body : "{}");
     } catch {
       return now(NoKey.refusal("NoKey could not read this request."));
-    }
-    // Questions the menu can settle are answered here, so a small model cannot repeat
-    // an earlier list in their place. This also works while the model is still loading.
-    const known = NoKey.knownAnswer(request);
-    if (known) {
-      const model = NoKey.engine ? `nokey/${NoKey.MODELS[NoKey.model].label}` : "nokey/menu";
-      return now(NoKey.stream(known, model));
     }
     if (!NoKey.engine) {
       if (NoKey.state === "declined") {
@@ -792,8 +756,8 @@ export class NoKey {
    * :param answer: {kind: "reply", text}.
    * :return: The response.
    */
-  static stream(answer, model = "nokey/not-ready") {
-    const events = EventStream.encode(answer, model, `nokey-${Date.now()}`, null);
+  static stream(answer) {
+    const events = EventStream.encode(answer, "nokey/not-ready", `nokey-${Date.now()}`, null);
     const encoder = new TextEncoder();
     const body = new ReadableStream({
       start(controller) {

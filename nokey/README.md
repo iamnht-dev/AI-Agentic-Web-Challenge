@@ -45,7 +45,7 @@ instead, as before.
 | `model` | The model to use when the visitor hasn't chosen one, from `NoKey.MODELS`. |
 | `prime` | The URL of the site's prime file: the system prompt and tools the runtime sends with a first message. NoKey has the model read them while the page loads, so the first answer doesn't wait. `com-tam_agentified/tests/nokey-prime.test.mjs` writes and checks Cô Ba's. |
 | `readAhead` | An async function that returns facts that don't change during a visit, as `{tool, note, result}`. The model reads them with the instructions, as if it had called that tool. |
-| `contextNote` | A function `(message, language)` that returns a short note for each new visitor message: what changes, such as the current order, and the facts that answer the message. |
+| `contextNote` | A function `(message, language)` that returns a short note for each new visitor message: what changes during a visit, such as the current order. |
 | `examples` | Examples of good answers for small models, as `[{visitor, note, answer}]`. An example that calls a tool can go on with `result`, the tool's result as the model reads it, and `reply`, the answer after it. |
 
 `NoKey.renderSettings(element)` draws the model choice and the delete button in the site's
@@ -151,9 +151,6 @@ unchanged runtime:
 
 - **Keep the rules in the site's code.** Prices, totals, fees and opening hours come back
   from site actions, so the model only reports them.
-- **Put the facts next to the question.** Lists such as "dishes that aren't spicy", added
-  by `contextNote` to the message that asks, beat the same lists read at the start.
-  Leave them out of orders: next to an order, they made the model swap dishes.
 - **Say what an action did not do.** After adding to the order, Cô Ba's result says
   `placed: false` and what the visitor does next; before that, the model told visitors
   their order was placed.

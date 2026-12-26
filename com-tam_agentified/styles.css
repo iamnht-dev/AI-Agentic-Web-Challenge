@@ -985,14 +985,6 @@ textarea {
   margin: 2px 0;
 }
 
-/* An answer the page gives from its own data, without the AI. */
-#agent-app .ns-msg.quick-answer .quick-tag {
-  display: block;
-  margin-top: 6px;
-  color: var(--muted);
-  font-size: .75rem;
-}
-
 #agent-app {
   --ns-font: var(--text);
   --ns-bg: var(--paper);
