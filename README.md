@@ -10,6 +10,11 @@ assistant that runs in the visitor's browser, following the
 Visitors can ask about dishes, allergens and opening hours in English or Vietnamese, tell it
 what everyone in their group wants, and place a demo order with the bill split by person.
 
+Its assistant needs **no API key**: with [NoKey](nokey/README.md), the agents run on an open
+model in the visitor's own browser, on their GPU, after the visitor agrees to a one-time
+download. Nothing about the conversation leaves the device. A visitor who has a key can
+still use their own provider.
+
 All data is synthetic. Orders are simulated: nothing is paid, cooked or delivered.
 
 ## What is in this repository
@@ -18,6 +23,7 @@ All data is synthetic. Orders are simulated: nothing is paid, cooked or delivere
 | --- | --- |
 | `com-tam/` | The restaurant's plain website, before it had an assistant |
 | `com-tam_agentified/` | The same site with the assistant. This is the published site. |
+| `nokey/` | NoKey, the reusable component that runs any agentic website's agents in the browser with no key |
 
 ## How it works
 
@@ -47,14 +53,15 @@ git clone --depth 1 https://github.com/cognizant-ai-labs/agentic-web.git
 node agentic-web/skills/agentify-website/scripts/serve_site.mjs com-tam_agentified --port 8080
 ```
 
-Open http://127.0.0.1:8080/, then open **⚙ AI model settings** in the assistant section and
-connect a provider (for example OpenRouter or Otari).
+Open http://127.0.0.1:8080/ in Chrome or Edge and choose a model in the NoKey panel, or open
+**⚙ AI model settings** in the assistant section and connect a provider (for example
+OpenRouter or Otari).
 
 ## Test
 
 ```shell
 node agentic-web/skills/agentify-website/scripts/build_network.mjs com-tam_agentified/com_tam_co_ba.hocon --manifest com-tam_agentified/agent-manifest.json --check
-node --test "com-tam_agentified/tests/*.test.mjs"
+node --test "com-tam_agentified/tests/*.test.mjs" "nokey/tests/*.test.mjs"
 ```
 
 ## License
