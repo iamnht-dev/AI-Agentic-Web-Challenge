@@ -1,0 +1,23 @@
+{
+  "name": "ai-agentic-web-challenge",
+  "private": true,
+  "description": "NoKey: open agentic websites that work without an API key",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"nokey/tests/**/*.test.mjs\" \"com-tam_agentified/tests/**/*.test.mjs\" \"eval/tests/**/*.test.mjs\" \"scripts/tests/**/*.test.mjs\"",
+    "sync": "node scripts/sync-nokey.mjs",
+    "sync:check": "node scripts/sync-nokey.mjs --check",
+    "build:network": "node agentic-web/skills/agentify-website/scripts/build_network.mjs com-tam_agentified/com_tam_co_ba.hocon --manifest com-tam_agentified/agent-manifest.json",
+    "serve": "node agentic-web/skills/agentify-website/scripts/serve_site.mjs com-tam_agentified --port 8080",
+    "eval:prepare": "node eval/src/prepare.mjs",
+    "eval": "node eval/src/run.mjs"
+  },
+  "devDependencies": {
+    "fast-check": "^5.0.1",
+    "puppeteer-core": "^26.3.0"
+  }
+}
