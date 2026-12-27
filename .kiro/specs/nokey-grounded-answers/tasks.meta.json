@@ -1,0 +1,418 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.4 Update the deploy workflow": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330029499
+      }
+    ],
+    "2.1 Move the pure prompt and protocol code out of `translate.js`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330030463
+      }
+    ],
+    "2.4 Move the core code and make `nokey.js` a facade": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330030780
+      }
+    ],
+    "2.5 Add structure smoke tests in `nokey/tests/structure.test.mjs`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330030873
+      }
+    ],
+    "2.6 Sync and confirm the same behavior": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330030933
+      }
+    ],
+    "3. Checkpoint: NoKey's new layout": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330030996
+      }
+    ],
+    "4.1 Create the data and helper modules": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330031054
+      }
+    ],
+    "4.2 Create the order and state modules": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330031154
+      }
+    ],
+    "4.4 Split the chat into `chat-panel.js` and `chat-live.js`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330031294
+      }
+    ],
+    "4.5 Keep only tool-call shapes in the Demo_Site's NoKey examples": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330031369
+      }
+    ],
+    "4.6 Test the Demo_Site's behavior and rebuild": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330031442
+      }
+    ],
+    "5. Checkpoint: the Demo_Site's new layout": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330031515
+      }
+    ],
+    "6.1 Implement `numbers.js`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330031582
+      }
+    ],
+    "6.2 Write property test for number parsing": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330031658
+      }
+    ],
+    "6.3 Write property test for finding amounts": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330031726
+      }
+    ],
+    "6.4 Implement `data-index.js`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330031789
+      }
+    ],
+    "6.5 Write property test for indexing": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330031856
+      }
+    ],
+    "6.7 Implement `lookup.js`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032037
+      }
+    ],
+    "6.9 Write property test for unknown names": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032148
+      }
+    ],
+    "6.10 Implement `reply-check.js`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032204
+      }
+    ],
+    "6.11 Write property test for name mentions": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032266
+      }
+    ],
+    "6.12 Write property test for the amount verdict": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032331
+      }
+    ],
+    "7.1 Extend `ToolPrompt`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032390
+      }
+    ],
+    "7.2 Write property test for offering the lookup": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032455
+      }
+    ],
+    "7.3 Extend `MessageConverter` and `Language`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032514
+      }
+    ],
+    "7.4 Write property test for prompt stability": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032577
+      }
+    ],
+    "7.5 Extend `Session` and the warmup": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032633
+      }
+    ],
+    "7.6 Rebuild the `Responder` loop": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032688
+      }
+    ],
+    "7.7 Add `EventStream.pieces`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032746
+      }
+    ],
+    "7.8 Write property test for reply pieces": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032807
+      }
+    ],
+    "7.9 Write property test for keeping lookups inside NoKey": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032870
+      }
+    ],
+    "7.10 Write property test for checking before sending": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032929
+      }
+    ],
+    "7.11 Write property test for the repeated-reply retry": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330032984
+      }
+    ],
+    "7.12 Show the new steps in the Demo_Site's chat": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033047
+      }
+    ],
+    "7.13 Sync and regenerate": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033105
+      }
+    ],
+    "8. Checkpoint: grounded answers on the Demo_Site": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033162
+      }
+    ],
+    "9.1 Write `eval/sites.json` and `eval/src/prepare.mjs`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033221
+      }
+    ],
+    "9.2 Write property test for preparing a site": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033273
+      }
+    ],
+    "9.3 Write `eval/src/serve.mjs`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033395
+      }
+    ],
+    "9.4 Write `eval/src/machine.mjs`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033451
+      }
+    ],
+    "9.5 Write `eval/src/contamination.mjs`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033501
+      }
+    ],
+    "9.6 Write property test for overlap detection": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033557
+      }
+    ],
+    "9.7 Write `eval/src/score.mjs`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033610
+      }
+    ],
+    "9.8 Write property test for scoring": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033670
+      }
+    ],
+    "9.9 Write `eval/src/report.mjs`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033725
+      }
+    ],
+    "9.10 Write property test for the summary": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033781
+      }
+    ],
+    "9.11 Write `eval/src/chat-driver.mjs` and `eval/src/run.mjs`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033846
+      }
+    ],
+    "9.12 Write `eval/README.md`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033898
+      }
+    ],
+    "10.1 Write `eval/questions/com-tam.json`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330033961
+      }
+    ],
+    "10.2 Write `eval/questions/guesthouse.json`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330034014
+      }
+    ],
+    "10.3 Write `eval/questions/harbor-tours.json`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330034070
+      }
+    ],
+    "10.4 Write `eval/questions/pizza.json`": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330034128
+      }
+    ],
+    "10.5 Add the question-file smoke test": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330034181
+      }
+    ],
+    "11. Checkpoint: the harness end to end": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330034233
+      }
+    ],
+    "12.1 Run the Dev_Set on all four sites": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330034293
+      }
+    ],
+    "12.2 Fix every Wrong and Off_Topic reply with a generic change": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330034346
+      }
+    ],
+    "12.3 Meet the time targets on the Dev_Set": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330034401
+      }
+    ],
+    "13.1 Run the Held_Out_Set once": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330034465
+      }
+    ],
+    "14. Final checkpoint": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330034604
+      }
+    ]
+  }
+}
