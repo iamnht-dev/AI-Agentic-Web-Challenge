@@ -1112,7 +1112,12 @@ class AgentifiedSiteTest {
     for (const name of ["QUICK", "quickAnswer", "showAnswer", "tryKnown"]) {
       assert.equal(ChatPanel[name], undefined, `ChatPanel.${name} answered questions without the assistant`);
     }
-    assert.equal(App.factsFor, undefined);
+    // The page's code now spans js/, so look where question-to-facts code would go.
+    const { MenuPage } = await import("../js/menu-page.js");
+    const { PageState } = await import("../js/page-state.js");
+    for (const [name, holder] of [["App", App], ["MenuPage", MenuPage.prototype], ["PageState", PageState], ["RestaurantData", RestaurantData]]) {
+      assert.equal(holder.factsFor, undefined, `${name}.factsFor answered questions without the assistant`);
+    }
     const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
     assert.doesNotMatch(html, /data-quick=/);
     const source = await readFile(new URL("../site.js", import.meta.url), "utf8");
