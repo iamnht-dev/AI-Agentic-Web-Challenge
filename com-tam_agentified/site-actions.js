@@ -2,11 +2,14 @@
 // agent-manifest.json loads this module through "actions.module". Only the names in
 // "actions.agentTools" become model tools, called website_<name>.
 //
-// Each action wraps a method on App.page, the page object script.js exports, so the
-// assistant and the page's own buttons share one set of rules. All the rules (opening
-// hours, delivery fees, the bill split) live in script.js, not in the model's
-// instructions, so even a small model gets them right.
-import { App } from "./script.js";
+// Each action wraps an operation of App.page, the running page that js/app.js starts, so
+// the assistant and the page's own buttons share one set of rules. All the rules (opening
+// hours, delivery fees, the bill split) live in the modules under js/ (js/cart.js,
+// js/order-rules.js, js/vietnam-time.js), not in the model's instructions, so even a
+// small model gets them right. js/app.js is imported by the same URL that index.html
+// uses, so there is one page state.
+import { App } from "./js/app.js";
+import { RestaurantData } from "./js/restaurant-data.js";
 
 /**
  * Describes the restaurant page's operations as actions the agents can call.
@@ -57,6 +60,19 @@ class SiteActions {
   }
 
   /**
+   * List the menu ids, for an enum.
+   *
+   * :return: The ids in menu order.
+   */
+  static ids() {
+    const ids = [];
+    for (const item of RestaurantData.MENU) {
+      ids.push(item.id);
+    }
+    return ids;
+  }
+
+  /**
    * Describe each menu id with the dish's names, so a model can pick the right id
    * without reading the menu first. Small models that run in the browser need this.
    *
@@ -64,7 +80,7 @@ class SiteActions {
    */
   static idDescription() {
     const names = [];
-    for (const item of App.MENU) {
+    for (const item of RestaurantData.MENU) {
       names.push(`${item.id} = ${item.name} (${item.english})`);
     }
     return `Menu id: ${names.join("; ")}.`;
@@ -98,18 +114,18 @@ class SiteActions {
               properties: {
                 id: {
                   type: "string",
-                  enum: App.page.catalogIds(),
+                  enum: SiteActions.ids(),
                   description: SiteActions.idDescription(),
                 },
                 quantity: {
                   type: "integer",
                   minimum: 1,
-                  maximum: App.QUANTITY_MAX,
+                  maximum: RestaurantData.QUANTITY_MAX,
                   description: "How many to add.",
                 },
                 person: {
                   type: "string",
-                  maxLength: App.PERSON_MAX,
+                  maxLength: RestaurantData.PERSON_MAX,
                   description: "Who in the group it is for, such as \"Minh\". For the visitor, the name they give for themself. Leave it out when nobody is named.",
                 },
               },
@@ -158,18 +174,18 @@ class SiteActions {
               properties: {
                 id: {
                   type: "string",
-                  enum: App.page.catalogIds(),
+                  enum: SiteActions.ids(),
                   description: "Menu id from website_get_restaurant_state.",
                 },
                 person: {
                   type: "string",
-                  maxLength: App.PERSON_MAX,
+                  maxLength: RestaurantData.PERSON_MAX,
                   description: "Whose line it is, as in the order's lines. Leave it out for a line with no name.",
                 },
                 quantity: {
                   type: "integer",
                   minimum: 0,
-                  maximum: App.QUANTITY_MAX,
+                  maximum: RestaurantData.QUANTITY_MAX,
                   description: "The new quantity; 0 removes the line.",
                 },
               },
@@ -218,7 +234,7 @@ class SiteActions {
           },
           deliveryZone: {
             type: "string",
-            enum: Object.keys(App.DELIVERY_ZONES),
+            enum: Object.keys(RestaurantData.DELIVERY_ZONES),
             description: "For delivery only: \"near\" for under 2 km, \"far\" for 2 to 4 km, as the visitor said.",
           },
           address: {

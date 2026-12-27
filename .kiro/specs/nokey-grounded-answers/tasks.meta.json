@@ -1,5 +1,34 @@
 {
-  "pbtResults": {},
+  "pbtResults": {
+    "6.2 Write property test for number parsing": {
+      "status": "passed",
+      "lastRunTimestamp": 1798351505453
+    },
+    "9.2 Write property test for preparing a site": {
+      "status": "passed",
+      "lastRunTimestamp": 1798352087530
+    },
+    "9.6 Write property test for overlap detection": {
+      "status": "passed",
+      "lastRunTimestamp": 1798353382814
+    },
+    "6.3 Write property test for finding amounts": {
+      "status": "passed",
+      "lastRunTimestamp": 1798353387687
+    },
+    "9.10 Write property test for the summary": {
+      "status": "passed",
+      "lastRunTimestamp": 1798358625732
+    },
+    "6.6 Write property test for amounts in text": {
+      "status": "passed",
+      "lastRunTimestamp": 1798372704543
+    },
+    "6.5 Write property test for indexing": {
+      "status": "passed",
+      "lastRunTimestamp": 1798372884903
+    }
+  },
   "executionHistory": {
     "1.4 Update the deploy workflow": [
       {
@@ -13,6 +42,16 @@
         "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
         "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
         "timestamp": 1798330030463
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798332462796
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798333375303
       }
     ],
     "2.4 Move the core code and make `nokey.js` a facade": [
@@ -55,6 +94,11 @@
         "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
         "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
         "timestamp": 1798330031154
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798357730305
       }
     ],
     "4.4 Split the chat into `chat-panel.js` and `chat-live.js`": [
@@ -90,6 +134,16 @@
         "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
         "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
         "timestamp": 1798330031582
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798346264313
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798347785345
       }
     ],
     "6.2 Write property test for number parsing": [
@@ -97,6 +151,16 @@
         "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
         "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
         "timestamp": 1798330031658
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798351011588
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798352287163
       }
     ],
     "6.3 Write property test for finding amounts": [
@@ -104,6 +168,11 @@
         "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
         "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
         "timestamp": 1798330031726
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798352452672
       }
     ],
     "6.4 Implement `data-index.js`": [
@@ -118,6 +187,11 @@
         "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
         "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
         "timestamp": 1798330031856
+      },
+      {
+        "executionId": "b1f7192d-f105-4918-85cf-0e65b0bcaa62",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798372939271
       }
     ],
     "6.7 Implement `lookup.js`": [
@@ -125,6 +199,11 @@
         "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
         "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
         "timestamp": 1798330032037
+      },
+      {
+        "executionId": "b1f7192d-f105-4918-85cf-0e65b0bcaa62",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798372940597
       }
     ],
     "6.9 Write property test for unknown names": [
@@ -258,6 +337,16 @@
         "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
         "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
         "timestamp": 1798330033221
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798346288806
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798347795219
       }
     ],
     "9.2 Write property test for preparing a site": [
@@ -265,6 +354,16 @@
         "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
         "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
         "timestamp": 1798330033273
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798351074511
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798352288143
       }
     ],
     "9.3 Write `eval/src/serve.mjs`": [
@@ -279,6 +378,16 @@
         "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
         "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
         "timestamp": 1798330033451
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798346306399
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798347800023
       }
     ],
     "9.5 Write `eval/src/contamination.mjs`": [
@@ -286,6 +395,16 @@
         "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
         "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
         "timestamp": 1798330033501
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798346320720
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798347804879
       }
     ],
     "9.6 Write property test for overlap detection": [
@@ -293,6 +412,11 @@
         "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
         "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
         "timestamp": 1798330033557
+      },
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798352467944
       }
     ],
     "9.7 Write `eval/src/score.mjs`": [
@@ -307,6 +431,11 @@
         "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
         "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
         "timestamp": 1798330033670
+      },
+      {
+        "executionId": "b1f7192d-f105-4918-85cf-0e65b0bcaa62",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798372940832
       }
     ],
     "9.9 Write `eval/src/report.mjs`": [
@@ -412,6 +541,41 @@
         "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
         "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
         "timestamp": 1798330034604
+      }
+    ],
+    "1.2 Add `package.json` and ignore rules": [
+      {
+        "executionId": "829fc583-ccb9-4218-b745-ebddf220eb51",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798330804897
+      }
+    ],
+    "2.2 Move the engine code out of `nokey.js`": [
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798334193103
+      }
+    ],
+    "2.3 Move the UI code out of `nokey.js`": [
+      {
+        "executionId": "6cc6fe6c-f4fe-44a4-acab-f1788859b380",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798337664200
+      }
+    ],
+    "6.6 Write property test for amounts in text": [
+      {
+        "executionId": "b1f7192d-f105-4918-85cf-0e65b0bcaa62",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798372923014
+      }
+    ],
+    "4.3 Create the page module and the app entry": [
+      {
+        "executionId": "b1f7192d-f105-4918-85cf-0e65b0bcaa62",
+        "chatSessionId": "sess_f74471c0-db2a-466c-8931-bebd2d0b1b4b",
+        "timestamp": 1798372938239
       }
     ]
   }

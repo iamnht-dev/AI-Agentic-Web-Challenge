@@ -29,12 +29,6 @@ const SKILL_RUNTIME = path.join(ROOT, "agentic-web", "skills", "agentify-website
 const FOLDERS = ["core", "engine", "grounding", "prompt", "protocol", "ui"];
 
 /**
- * Folders a later task adds, which may be missing until then. Remove grounding from
- * this list when task 6.1 adds src/grounding/.
- */
-const PLANNED = {grounding: "task 6.1 adds src/grounding/"};
-
-/**
  * The folders whose modules must load in Node, with no browser APIs.
  */
 const PURE = ["prompt", "grounding", "protocol"];
@@ -146,30 +140,24 @@ test("every file in nokey/ outside vendor/ is under 500 lines", async () => {
 });
 
 for (const folder of FOLDERS) {
-  const present = statSync(path.join(NOKEY, "src", folder), {throwIfNoEntry: false})?.isDirectory() === true;
-  const skip = PLANNED[folder] && !present ? `planned: ${PLANNED[folder]}` : false;
-  test(`nokey/src/${folder}/ exists`, {skip: skip}, () => {
-    assert.ok(present, `nokey/src/${folder}/ is missing`);
+  test(`nokey/src/${folder}/ exists`, () => {
+    const found = statSync(path.join(NOKEY, "src", folder), {throwIfNoEntry: false});
+    assert.ok(found?.isDirectory(), `nokey/src/${folder}/ is missing`);
   });
 }
 
 test("src/prompt, src/grounding and src/protocol use no window, document or navigator", async () => {
   const uses = [];
-  let checked = 0;
   for (const folder of PURE) {
     const base = path.join(NOKEY, "src", folder);
-    // A folder that does not exist yet has nothing to check.
-    if (!existsSync(base)) {
-      continue;
-    }
-    for (const file of (await filesIn(base)).filter((name) => /\.m?js$/.test(name))) {
-      checked++;
+    const modules = (await filesIn(base)).filter((name) => /\.m?js$/.test(name));
+    assert.ok(modules.length > 0, `found no module to check in src/${folder}/`);
+    for (const file of modules) {
       for (const use of SourceScan.browserGlobals(await readFile(path.join(base, file), "utf8"))) {
         uses.push(`src/${folder}/${file}:${use.line} ${use.name}`);
       }
     }
   }
-  assert.ok(checked > 0, "found no module to check");
   assert.deepEqual(uses, []);
 });
 

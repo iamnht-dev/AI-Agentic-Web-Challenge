@@ -9,6 +9,10 @@ import { ActionRegistry } from "../runtime/actions.js";
 import { AgentNetwork, validateNetwork } from "../runtime/kernel.js";
 import { buildToolTable, dispatchToolCall, runAgent } from "../runtime/runner.js";
 import { TraceBus } from "../runtime/trace.js";
+// The site's data and helpers touch no DOM when they load, so they can load first.
+import { Prices } from "../js/prices.js";
+import { RestaurantData } from "../js/restaurant-data.js";
+import { VietnamTime } from "../js/vietnam-time.js";
 import { StubDocument } from "./stub_document.mjs";
 import { StubElement } from "./stub_element.mjs";
 import { StubOption } from "./stub_option.mjs";
@@ -36,8 +40,8 @@ globalThis.document = StubDocument.fromHtml(await readFile(new URL("../index.htm
 globalThis.Option = StubOption;
 // The site checks times against Vietnam's clock. Pin it to 11:00 on a Saturday in Vietnam,
 // so the tests pass on any day and in any time zone.
-const { App } = await import("../script.js");
-App.fixedNow = "2026-12-26T11:00:00+07:00";
+const { App } = await import("../js/app.js");
+VietnamTime.fixedNow = "2026-12-26T11:00:00+07:00";
 // The stand-in has no form controls of its own: give the selects their first option, as
 // a browser would, and tell the form which fields reset() restores.
 const defaults = {
@@ -616,7 +620,7 @@ class AgentifiedSiteTest {
     assert.notDeepEqual(after, before);
     const added = after.cart.lines.find((line) => line.id === "suon-bi-cha" && line.person === "Minh");
     assert.equal(added.quantity, 2);
-    assert.equal(added.lineTotal, App.money(120000));
+    assert.equal(added.lineTotal, Prices.money(120000));
     assert.equal(document.getElementById("cart-total").textContent, after.cart.subtotal);
     assert.equal(after.cart.lines.find((line) => line.id === "tra-da" && line.person === "").quantity, 2);
     // One call is one change, however many lines it adds.
@@ -731,13 +735,13 @@ class AgentifiedSiteTest {
     // Worked out by hand from the cart: the delivery fee is shared equally by person.
     let food = 0;
     for (const line of before.cart.lines) {
-      food += App.findItem(line.id).price * line.quantity;
+      food += RestaurantData.findItem(line.id).price * line.quantity;
     }
-    const fee = food >= App.FREE_DELIVERY_FROM ? 0 : 20000;
+    const fee = food >= RestaurantData.FREE_DELIVERY_FROM ? 0 : 20000;
     assert.equal(delivery.details["Name"], "Huy");
-    assert.equal(delivery.details["Food"], App.money(food));
-    assert.equal(delivery.details["Delivery fee"], App.money(fee));
-    assert.equal(delivery.details["Total"], App.money(food + fee));
+    assert.equal(delivery.details["Food"], Prices.money(food));
+    assert.equal(delivery.details["Delivery fee"], Prices.money(fee));
+    assert.equal(delivery.details["Total"], Prices.money(food + fee));
     assert.equal(delivery.details["Pickup or delivery"], "Delivery to 25 Nguyễn Đình Chiểu (2 to 4 km)");
     assert.equal(delivery.details["When"], "today at 18:30");
     document.getElementById("customer-name").value = "";
@@ -999,7 +1003,7 @@ class AgentifiedSiteTest {
     const entry = await AgentifiedSiteTest.tool(loaded, ctx, IRREVERSIBLE_ACTION);
     // Start from an empty order, so the chat and the form order the same plates.
     const leftover = [];
-    for (const line of App.page.lines) {
+    for (const line of App.page.cart.lines) {
       leftover.push({id: line.id, person: line.person, quantity: 0});
     }
     if (leftover.length) {
@@ -1053,16 +1057,16 @@ class AgentifiedSiteTest {
     assert.equal(check.ok, true, check.reason);
     // 60.000 + 40.000 + 2 x 3.000 = 106.000 of food, and 10.000 delivery split three ways:
     // 3.334 for the first person and 3.333 for the others.
-    assert.equal(check.subtotal, App.money(106000));
-    assert.equal(check.deliveryFee, App.money(10000));
+    assert.equal(check.subtotal, Prices.money(106000));
+    assert.equal(check.deliveryFee, Prices.money(10000));
     const shares = [];
     for (const share of check.split) {
       shares.push([share.person, share.total]);
     }
     assert.deepEqual(shares, [
-      ["Minh", App.money(63334)],
-      ["Lan", App.money(43333)],
-      ["Huy", App.money(9333)],
+      ["Minh", Prices.money(63334)],
+      ["Lan", Prices.money(43333)],
+      ["Huy", Prices.money(9333)],
     ]);
     let sum = 0;
     for (const share of page.splitBill(10000)) {
@@ -1076,11 +1080,11 @@ class AgentifiedSiteTest {
       fulfillment: "delivery",
       deliveryZone: "far",
       address: "25 Nguyễn Đình Chiểu",
-      expectedVersion: page.version,
+      expectedVersion: page.cart.version,
     });
-    assert.equal(big.deliveryFee, App.money(0));
-    page.lines = [];
-    page.version += 1;
+    assert.equal(big.deliveryFee, Prices.money(0));
+    page.cart.lines = [];
+    page.cart.version += 1;
     page.renderCart();
   }
 
@@ -1124,8 +1128,8 @@ class AgentifiedSiteTest {
     assert.equal(result.ok, true);
     assert.equal(result.placed, false);
     assert.match(result.next, /not placed yet/);
-    App.page.lines = [];
-    App.page.version += 1;
+    App.page.cart.lines = [];
+    App.page.cart.version += 1;
     App.page.renderCart();
   }
 

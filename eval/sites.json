@@ -1,0 +1,57 @@
+{
+  "chat": {
+    "input": "#ns-input",
+    "send": "#ns-send",
+    "newChat": "#ns-newchat",
+    "replies": "#ns-msgs .ns-msg.bot:not(.ns-turn-status):not(.ns-consent):not(.ns-linker):not(.ns-private-note)",
+    "busy": ".ns-inputbar[data-turn-active=\"true\"]",
+    "confirm": "dialog.assistant-review[open] > button:not(.assistant-decline)",
+    "recommendedModel": ".nokey-offer:not([hidden]) .nokey-choice[data-recommended]"
+  },
+  "sites": [
+    {
+      "id": "com-tam",
+      "name": "Cơm Tấm Cô Ba",
+      "source": "com-tam_agentified",
+      "prepare": "as-is",
+      "listen": "127.0.0.1",
+      "host": "127.0.0.1",
+      "port": 8082,
+      "launcher": "#chat-launcher",
+      "region": "#cart, #confirmation"
+    },
+    {
+      "id": "guesthouse",
+      "name": "Tidewhistle Guesthouse",
+      "source": "agentic-web/examples/guesthouse_agentified",
+      "prepare": "adopt",
+      "listen": "127.0.0.1",
+      "host": "127.0.0.1",
+      "port": 8080,
+      "launcher": null,
+      "region": "#booking, #manage-result"
+    },
+    {
+      "id": "harbor-tours",
+      "name": "Marrow Point Harbor Tours",
+      "source": "agentic-web/examples/harbor_tours_agentified",
+      "prepare": "adopt",
+      "listen": "127.0.0.1",
+      "host": "localhost",
+      "port": 8081,
+      "launcher": null,
+      "region": "#basket, #manage-result"
+    },
+    {
+      "id": "pizza",
+      "name": "Little Oven Pizza",
+      "source": "agentic-web/examples/marrow_point_pizza_agentified",
+      "prepare": "adopt",
+      "listen": "::1",
+      "host": "[::1]",
+      "port": 8083,
+      "launcher": null,
+      "region": "#cart, #confirmation"
+    }
+  ]
+}

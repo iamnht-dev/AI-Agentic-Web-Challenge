@@ -1,9 +1,11 @@
 // The actions this site shares with other agent sites, through its action bridge.
 // bridge/agent-manifest.json loads this module in the bridge frame, which has no
-// restaurant page. So it reads the menu, hours and delivery rules from script.js, and
-// fetches the page's HTML for its facts. The read has the same name as the page's own
-// action (site-actions.js), so the network's instructions fit both.
-import { App } from "../script.js";
+// restaurant page. So it reads the menu, hours and delivery rules from the modules under
+// js/, without starting the page, and fetches the page's HTML for its facts. The read has
+// the same name as the page's own action (site-actions.js), so the network's instructions
+// fit both.
+import { PageState } from "../js/page-state.js";
+import { VietnamTime } from "../js/vietnam-time.js";
 // Parsing a page needs the runtime's Trusted Types policy where the site turns them on.
 import { trustedHtml } from "../runtime/trusted-types.js";
 
@@ -64,14 +66,13 @@ class BridgeActions {
    */
   static async readState() {
     const page = await BridgeActions.readPage(BridgeActions.PAGE);
-    const calendar = App.calendar();
+    const calendar = VietnamTime.calendar();
     return {
       vietnamNow: calendar.today,
-      hours: App.hoursState(calendar.today),
-      menu: App.menuState(),
-      dishLists: App.menuLists(),
-      delivery: App.deliveryState(),
-      pageFacts: App.factsIn(page),
+      hours: PageState.hoursState(calendar.today),
+      menu: PageState.menuState(),
+      delivery: PageState.deliveryState(),
+      pageFacts: PageState.factsIn(page),
       orderOnPage: BridgeActions.PAGE,
     };
   }

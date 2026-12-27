@@ -1,9 +1,10 @@
 // Mounts the assistant inside the existing page. Load it with:
 //   <script type="module" src="site.js"></script>
 // The page needs the mount markup from assistant-section.html.
-// reviewDetails() below uses App, the class the page script exports. This is the URL
-// index.html loads it from, so both share the one page object.
-import { App } from "./script.js";
+// reviewDetails() below uses App.page, the running page that js/app.js starts. This is the
+// URL index.html loads it from, so both share the one page object.
+import { App } from "./js/app.js";
+import { PageState } from "./js/page-state.js";
 // NoKey answers the default router's requests with a model in this browser, so a
 // visitor can chat with no key. It must be installed before the runtime boots.
 import { NoKey } from "./nokey/nokey.js";
@@ -339,7 +340,7 @@ if (typeof window !== "undefined") {
     readAhead: async () => ({
       tool: "website_get_restaurant_state",
       note: "the menu and the restaurant's facts; the order is not included, so read the tool again for the order and its version",
-      result: App.staticFacts(),
+      result: PageState.staticFacts(document),
     }),
     // What changes, the order and the time, comes with each new message instead.
     contextNote: () => App.page.orderNote(),
