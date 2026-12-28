@@ -1,0 +1,386 @@
+// The generations that answer one request: the model's answers, the lookups NoKey runs
+// for it, and the guards on its replies, until NoKey has calls of the site's tools for
+// the Runtime or a checked reply. The Runtime sees none of the steps in between.
+//
+// Each generation continues the conversation the model already holds: NoKey adds the
+// model's answer and what it sends back, a lookup's result or a guard's note, so WebLLM
+// reuses its cache. The generate function is given, so Node tests can play back a
+// scripted model in place of WebLLM.
+import { Lookup } from "../grounding/lookup.js";
+import { AnswerReader } from "../prompt/answer-reader.js";
+import { Language } from "../prompt/language.js";
+import { MessageConverter } from "../prompt/messages.js";
+import { ToolPrompt } from "../prompt/tool-prompt.js";
+import { Guards } from "./guards.js";
+
+/**
+ * Runs the generations for one request, as design.md's responder steps give them.
+ *
+ * 1. Each generation reads the conversation so far under a grammar: the request's site
+ *    tools, nokey_lookup while a lookup is allowed, and a reply. After a guard that
+ *    needs a reply alone, the grammar is the reply's.
+ * 2. A call of nokey_lookup runs at once, in code, and the model gets its result and
+ *    the reminder after results. At most MAX_LOOKUPS run in a request, errors included,
+ *    and the grammar offers one only while a generation is left for the reply after it.
+ * 3. Calls of the site's tools go to the Runtime, unless they repeat calls made since
+ *    the visitor's message: then, once, the model gets REPEATED_CALL_NOTE, and its site
+ *    tools leave the grammar.
+ * 4. A reply goes through Guards.review(), after a "checking" progress event. Every
+ *    reply the loop settles on, NoKey's own included, comes after such an event, and a
+ *    fallback sentence after one of its own (Requirement 4.8).
+ *
+ * A request runs at most MAX_GENERATIONS generations, the fallback sentence and any
+ * that failed included, so a guard asks again only while one is left. When the
+ * grammar with nokey_lookup fails, as one that does not compile would, the request
+ * goes on without the lookup; any other error is the engine's, for the caller.
+ */
+export class AnswerLoop {
+  /**
+   * Most generations in one request.
+   */
+  static MAX_GENERATIONS = 5;
+
+  /**
+   * Most lookups in one request.
+   */
+  static MAX_LOOKUPS = 2;
+
+  /**
+   * What a step's handler gives when the loop goes on to the next generation.
+   */
+  static AGAIN = Symbol("again");
+
+  /**
+   * :param session: The conversation's Session: its index, cache plan and last reply.
+   * :param engine: The engine the generations run on.
+   * :param generate: Runs one generation, as generator.js's generate() does.
+   * :param context: The request, as Responder.contextOf() gives it: {request, tools,
+   *   messages, visitor, chat, afterTool, siteNumbers, visitorNumbers}.
+   * :param progress: Receives each progress event's detail.
+   * :param record: Receives each generation's step, for NoKey.steps. The loop adds to
+   *   the step after it is recorded, until the step's answer is settled.
+   * :param stopped: Tells whether the request was aborted or its response cancelled.
+   */
+  constructor({session, engine, generate, context, progress, record, stopped}) {
+    this.session = session;
+    this.engine = engine;
+    this.generate = generate;
+    this.context = context;
+    this.progress = progress;
+    this.record = record;
+    this.stopped = stopped;
+
+    /**
+     * The conversation the next generation reads, the site tools its grammar offers,
+     * and "answer" for the whole answer grammar or "reply" for the reply's.
+     */
+    this.sent = context.messages;
+    this.offered = context.tools;
+    this.mode = "answer";
+
+    /**
+     * The generations run, the results of the lookups run, the guards that asked the
+     * model again, by name, and whether the grammar with nokey_lookup failed.
+     */
+    this.generations = 0;
+    this.lookups = [];
+    this.used = new Set();
+    this.lookupBroken = false;
+  }
+
+  /**
+   * The generations still allowed in this request.
+   *
+   * :return: The number.
+   */
+  get left() {
+    return AnswerLoop.MAX_GENERATIONS - this.generations;
+  }
+
+  /**
+   * Run the generations until the request has its answer.
+   *
+   * :return: A promise of the outcome: {kind: "calls", calls, raw, usage}, with the calls
+   *   for the Runtime; {kind: "reply", text, replaced, raw, usage, error}, with the
+   *   checked reply, replaced true when NoKey wrote it, raw the model answer it stands
+   *   for, or null, and error the engine's error when the fallback's generation failed;
+   *   or null when the request stopped, so nothing more goes out.
+   * :raises: The engine's error from a generation, but for the lookup grammar's.
+   */
+  async run() {
+    while (this.left > 0) {
+      const lookup = this.lookupSchema();
+      const schema = this.mode === "reply" ? ToolPrompt.replySchema() : ToolPrompt.answerSchema(this.offered, lookup);
+      const step = await this.generation(schema, lookup !== null);
+      if (step === null) {
+        return null;
+      }
+      if (step === AnswerLoop.AGAIN) {
+        continue;
+      }
+      const kind = step.answer.kind;
+      const outcome = kind === "lookup" ? this.lookup(step, lookup !== null)
+        : kind === "calls" ? this.calls(step) : await this.reply(step);
+      if (outcome !== AnswerLoop.AGAIN) {
+        return outcome;
+      }
+    }
+    // Each handler settles the answer once no generation is left, so this is a guard.
+    return {kind: "reply", text: Guards.UNCONFIRMED, replaced: true, raw: null, usage: null, error: null};
+  }
+
+  /**
+   * Build nokey_lookup's grammar for the next generation, when a lookup is allowed: in
+   * the whole answer grammar, with a list in the index, fewer than MAX_LOOKUPS run, two
+   * generations left, and no failure of the lookup grammar so far.
+   *
+   * :return: The schema, from Lookup.schema(), or null.
+   */
+  lookupSchema() {
+    const index = this.session.index;
+    if (this.mode !== "answer" || this.lookupBroken || this.lookups.length >= AnswerLoop.MAX_LOOKUPS
+      || this.left < 2 || index.isEmpty()) {
+      return null;
+    }
+    try {
+      return Lookup.schema(index);
+    } catch {
+      this.lookupBroken = true;
+      return null;
+    }
+  }
+
+  /**
+   * Run one generation on the conversation so far, update the cache plan, and record
+   * the step.
+   *
+   * :param schema: The grammar.
+   * :param lookup: True when the grammar offers nokey_lookup: an error then turns the
+   *   lookup off for the rest of the request.
+   * :return: A promise of {result, answer, entry}: the generator's result, the answer
+   *   AnswerReader.read() gives, and the recorded step; AGAIN after a failed lookup
+   *   grammar; or null when the request stopped.
+   * :raises: The generation's error, when the grammar has no lookup.
+   */
+  async generation(schema, lookup) {
+    const sent = this.sent;
+    const cache = this.session.cacheCheck(sent);
+    this.generations += 1;
+    let result;
+    try {
+      result = await this.generate(this.engine, sent, schema, this.watcher());
+    } catch (error) {
+      const entry = this.record(AnswerLoop.entry(sent, cache, null));
+      entry.kind = "error";
+      entry.error = String(error?.message ?? error);
+      if (this.stopped()) {
+        return null;
+      }
+      if (!lookup) {
+        throw error;
+      }
+      entry.guard = "lookup-grammar";
+      this.lookupBroken = true;
+      return AnswerLoop.AGAIN;
+    }
+    const entry = this.record(AnswerLoop.entry(sent, cache, result));
+    if (this.stopped()) {
+      entry.stopped = true;
+      return null;
+    }
+    this.session.track(sent, result, cache);
+    const answer = AnswerReader.read(result.raw, this.context.tools);
+    entry.kind = answer.kind;
+    entry.answer = answer;
+    return {result: result, answer: answer, entry: entry};
+  }
+
+  /**
+   * Run a call of nokey_lookup, and give the model its result (Requirement 3.4). The
+   * step records the call's arguments, the names of the records it returned and the
+   * records, for the Evaluation_Harness.
+   *
+   * Only the grammar offers the lookup, so a call it did not offer, as from a scripted
+   * model, gets LOOKUP_LIMIT_NOTE and the reply grammar, or UNCONFIRMED when no
+   * generation is left.
+   *
+   * :param step: The generation, from generation().
+   * :param offered: True when the grammar offered the lookup.
+   * :return: AGAIN, or the outcome.
+   */
+  lookup({result, answer, entry}, offered) {
+    if (!offered) {
+      entry.guard = "lookup-limit";
+      if (this.left < 1) {
+        this.progress({phase: "checking"});
+        entry.sent = Guards.UNCONFIRMED;
+        return {kind: "reply", text: Guards.UNCONFIRMED, replaced: true, raw: result.raw, usage: result.usage, error: null};
+      }
+      this.again(result.raw, Guards.note(Guards.LOOKUP_LIMIT_NOTE, this.context.visitor), "reply");
+      return AnswerLoop.AGAIN;
+    }
+    this.progress({phase: "tool", plan: AnswerReader.progressOf(result.raw).plan, tool: Lookup.NAME});
+    const found = Lookup.run(this.session.index, answer.arguments);
+    this.lookups.push(found);
+    entry.lookup = {args: answer.arguments, ok: found.ok, names: found.names, records: found.rows};
+    if (!found.ok) {
+      entry.lookup.error = found.text;
+    }
+    // A long result is cut as a site tool's is, so it cannot push the conversation out
+    // of the context window.
+    const text = ToolPrompt.cut(found.text, MessageConverter.MAX_RESULT_CHARS);
+    this.again(result.raw, `${text}\n\n${Language.reminder(this.context.visitor, true)}`, this.mode);
+    this.progress({phase: "reading", afterTool: true});
+    return AnswerLoop.AGAIN;
+  }
+
+  /**
+   * Take calls of the site's tools for the Runtime. Calls that all repeat calls made
+   * since the visitor's message get, once, REPEATED_CALL_NOTE: the result is already in
+   * the conversation, so the model replies, or looks the data up, with no site tool.
+   *
+   * :param step: The generation, from generation().
+   * :return: AGAIN, or the outcome.
+   */
+  calls({result, answer, entry}) {
+    if (!this.used.has("repeated-call") && this.left >= 1
+      && MessageConverter.repeatsEarlierCall(this.context.request.messages, answer.calls)) {
+      this.used.add("repeated-call");
+      entry.guard = "repeated-call";
+      this.offered = [];
+      this.again(result.raw, Guards.note(Guards.REPEATED_CALL_NOTE, this.context.visitor), "answer");
+      this.progress({phase: "reading", afterTool: true});
+      return AnswerLoop.AGAIN;
+    }
+    return {kind: "calls", calls: answer.calls, raw: result.raw, usage: result.usage};
+  }
+
+  /**
+   * Check a reply, after a "checking" progress event, and do what Guards.review()
+   * decides. The step records the guard and the check's verdict, and, when the reply
+   * ends the request, the text sent.
+   *
+   * :param step: The generation, from generation().
+   * :return: A promise of AGAIN, or of the outcome, or of null when the request stopped
+   *   during the fallback's generation.
+   */
+  async reply({result, answer, entry}) {
+    this.progress({phase: "checking"});
+    const decision = Guards.review(AnswerReader.withoutEmoji(answer.text), {
+      index: this.session.index,
+      lookups: this.lookups,
+      siteNumbers: this.context.siteNumbers,
+      visitorNumbers: this.context.visitorNumbers,
+      lastReply: this.session.lastReply,
+      visitor: this.context.visitor,
+      chat: this.context.chat,
+      used: this.used,
+      left: this.left,
+    });
+    entry.guard = decision.guard;
+    entry.verdict = decision.verdict;
+    if (decision.action === "retry") {
+      this.used.add(decision.guard);
+      this.again(result.raw, decision.note, decision.mode);
+      return AnswerLoop.AGAIN;
+    }
+    if (decision.action === "fallback") {
+      this.again(result.raw, decision.note, "reply");
+      return this.fallback();
+    }
+    entry.sent = decision.text;
+    return {kind: "reply", text: decision.text, replaced: decision.replaced, raw: result.raw, usage: result.usage, error: null};
+  }
+
+  /**
+   * Ask for the fallback sentence under ToolPrompt.fallbackSchema(), after FALLBACK_NOTE
+   * (Requirement 4.7), and take it as Guards.fallbackReply() says. When its generation
+   * fails, the reply is UNCONFIRMED, and the cache plan is cleared, since what the
+   * engine's cache holds is then unknown.
+   *
+   * :return: A promise of the outcome, or of null when the request stopped.
+   */
+  async fallback() {
+    let step;
+    try {
+      step = await this.generation(ToolPrompt.fallbackSchema(), false);
+    } catch (error) {
+      this.session.transcript = [];
+      this.progress({phase: "checking"});
+      return {kind: "reply", text: Guards.UNCONFIRMED, replaced: true, raw: null, usage: null, error: error};
+    }
+    if (step === null) {
+      return null;
+    }
+    this.progress({phase: "checking"});
+    const chosen = Guards.fallbackReply(step.answer, step.result.finishReason);
+    step.entry.kind = "fallback";
+    step.entry.guard = chosen.replaced ? "unconfirmed" : null;
+    step.entry.sent = chosen.text;
+    return {kind: "reply", text: chosen.text, replaced: chosen.replaced, raw: step.result.raw, usage: step.result.usage, error: null};
+  }
+
+  /**
+   * Go on from the model's answer with a message to it: a lookup's result or a note.
+   *
+   * :param raw: The model's answer, as it wrote it.
+   * :param text: The message after it.
+   * :param mode: The grammar of the next generation: "answer" or "reply".
+   */
+  again(raw, text, mode) {
+    this.sent = [...this.sent, {role: "assistant", content: raw}, {role: "user", content: text}];
+    this.mode = mode;
+  }
+
+  /**
+   * Follow one generation as the model writes it, to tell the page what it does: its
+   * plan, then the tool it chose, nokey_lookup included, or "writing" for a reply. No
+   * event carries reply text: the visitor sees a reply only once it is checked.
+   *
+   * :return: The onRaw function for the generator.
+   */
+  watcher() {
+    const seen = {plan: "", next: null};
+    return (raw) => {
+      const now = AnswerReader.progressOf(raw);
+      if (now.next !== null && now.next !== seen.next) {
+        seen.next = now.next;
+        seen.plan = now.plan;
+        this.progress(now.next === "reply" ? {phase: "writing", plan: now.plan} : {phase: "tool", plan: now.plan, tool: now.next});
+      } else if (seen.next === null && now.plan !== seen.plan) {
+        seen.plan = now.plan;
+        this.progress({phase: "planning", plan: now.plan});
+      }
+    };
+  }
+
+  /**
+   * Make the step of one generation, for NoKey.steps.
+   *
+   * :param sent: The messages it read.
+   * :param cache: Its Session.cacheCheck() result.
+   * :param result: The generator's result, or null when the generation failed.
+   * :return: {input, raw, cache, seconds, promptTokens, answerTokens, extra,
+   *   finishReason, kind, answer, guard}: input is every message it read, as [{role,
+   *   content}]. The loop then sets kind ("calls", "lookup", "reply", "fallback" or
+   *   "error"), answer, from AnswerReader.read(), and guard, the guard that acted on
+   *   it, and adds lookup ({args, ok, names, records}, and error for a failed one),
+   *   verdict, from ReplyCheck.check(), sent, the reply that went out, and error.
+   */
+  static entry(sent, cache, result) {
+    const usage = result?.usage ?? null;
+    return {
+      input: sent.map((message) => ({role: message.role, content: message.content})),
+      raw: result ? result.raw : null,
+      cache: cache,
+      seconds: result?.seconds ?? null,
+      promptTokens: usage ? usage.prompt_tokens ?? null : null,
+      answerTokens: usage ? usage.completion_tokens ?? null : null,
+      extra: usage?.extra ?? {},
+      finishReason: result?.finishReason ?? null,
+      kind: null,
+      answer: null,
+      guard: null,
+    };
+  }
+}

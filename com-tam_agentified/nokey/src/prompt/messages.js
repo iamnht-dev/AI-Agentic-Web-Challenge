@@ -3,8 +3,13 @@
 //
 // The runtime sends OpenAI messages: tool calls, tool results and content parts. The
 // model's chat template takes plain system, user and assistant messages, and its cache
-// is reused only when a conversation starts the same as the one it already holds.
+// is reused only when a conversation starts the same as the one it already holds. So
+// NoKey's notes go next to the messages they are about, never into the system message,
+// and each note is the same text every time NoKey reads the conversation again.
+import { DataIndex } from "../grounding/data-index.js";
+import { Lookup } from "../grounding/lookup.js";
 import { AnswerMemory } from "../protocol/answer-memory.js";
+import { AnswerReader } from "./answer-reader.js";
 import { CompactText } from "./compact.js";
 import { Language } from "./language.js";
 import { ToolPrompt } from "./tool-prompt.js";
@@ -19,6 +24,13 @@ export class MessageConverter {
    * a note, so one large result cannot push the conversation out of the context window.
    */
   static MAX_RESULT_CHARS = 6000;
+
+  /**
+   * Longest note NoKey adds next to a message, in characters: the lists a tool result
+   * brings, or the reply the visitor saw in place of the model's. Longer notes are cut
+   * the same way.
+   */
+  static MAX_NOTE_CHARS = 2000;
 
   /**
    * Read a message's text, whether it is a string or a list of content parts.
@@ -70,9 +82,24 @@ export class MessageConverter {
    * The engine then sees the same conversation it already holds and reuses its cache
    * instead of reading the whole prompt again, which makes each step much faster.
    *
+   * NoKey adds notes next to the messages, and none to the system message, which stays
+   * the same as data arrives (Requirement 3.14). Each note depends only on the messages
+   * and `memory`, or comes from `noteFor`, which keeps it, so a later request repeats it:
+   *
+   * - After a tool result that holds lists of records, the lists note names them with
+   *   their fields: Lookup.listsNote() of the lists DataIndex.listsIn() finds in that
+   *   result alone, with the tool's name as their source.
+   * - After a reply NoKey replaced, the model gets its own answer back, and the next
+   *   visitor message starts its notes with the correction note, which gives the reply
+   *   the visitor saw: see shownInstead() and correctionNote().
+   * - Each visitor message carries the page's note from `noteFor`, if any, and ends with
+   *   a reminder that names its language when Language.detect() can tell it.
+   *
    * :param messages: The request's messages.
    * :param tools: The function definitions from ToolPrompt.usableTools().
-   * :param memory: A Map of the model's raw answers by AnswerMemory key, or undefined.
+   * :param memory: A Map of the model's raw answers by AnswerMemory key, or undefined. For
+   *   a reply NoKey replaced, it holds the model's raw answer under the text the visitor
+   *   saw.
    * :param noteFor: A function (visitor message's place, text) that returns a note from
    *   the page to add to that message, or "", or undefined for none.
    * :param examples: The site's examples for the system prompt, or undefined.
@@ -90,9 +117,14 @@ export class MessageConverter {
       }
     };
     const extra = ToolPrompt.instructions(tools, examples);
+    // listsIn() reads the value it is given, never what the index holds, which stays
+    // empty: a result's lists note is the same in every request.
+    const scan = new DataIndex();
     let system = false;
     let visitor = "";
     let visitorCount = 0;
+    // The reply the visitor saw in place of the model's last answer, or null.
+    let shown = null;
     const list = messages || [];
     for (let index = 0; index < list.length; index += 1) {
       const message = list[index];
@@ -103,6 +135,7 @@ export class MessageConverter {
       } else if (role === "system") {
         push("user", MessageConverter.text(message.content));
       } else if (role === "assistant") {
+        shown = null;
         if (Array.isArray(message.tool_calls) && message.tool_calls.length) {
           const calls = [];
           for (const call of message.tool_calls) {
@@ -115,12 +148,22 @@ export class MessageConverter {
         } else {
           const text = MessageConverter.text(message.content);
           const raw = memory?.get(AnswerMemory.replyKey(text));
-          push("assistant", raw ?? JSON.stringify({plan: "answer", next: "reply", language: Language.detect(text) || "the visitor's", reply: text}));
+          if (raw === undefined || raw === null) {
+            push("assistant", JSON.stringify({plan: "answer", next: "reply", language: Language.detect(text) || "the visitor's", reply: text}));
+          } else {
+            push("assistant", raw);
+            shown = MessageConverter.shownInstead(raw, text);
+          }
         }
       } else if (role === "tool") {
-        const name = names.get(message.tool_call_id) || message.name || "a tool";
-        const result = ToolPrompt.cut(CompactText.of(MessageConverter.text(message.content)), MessageConverter.MAX_RESULT_CHARS);
-        push("user", `Result of ${name}:\n${result}`);
+        const source = names.get(message.tool_call_id) || message.name || "";
+        const content = MessageConverter.text(message.content);
+        const result = ToolPrompt.cut(CompactText.of(content), MessageConverter.MAX_RESULT_CHARS);
+        push("user", `Result of ${source || "a tool"}:\n${result}`);
+        const lists = Lookup.listsNote(scan.listsIn(content, source));
+        if (lists) {
+          push("user", ToolPrompt.cut(lists, MessageConverter.MAX_NOTE_CHARS));
+        }
         const next = list[index + 1];
         if (visitor && (!next || next.role !== "tool")) {
           push("user", Language.reminder(visitor, true));
@@ -130,6 +173,10 @@ export class MessageConverter {
         visitorCount += 1;
         const note = noteFor ? noteFor(visitorCount, visitor) : "";
         const parts = [visitor];
+        if (shown !== null) {
+          parts.push(MessageConverter.correctionNote(shown));
+          shown = null;
+        }
         if (note) {
           parts.push(`[From the page, not from the visitor: ${note}]`);
         }
@@ -141,6 +188,34 @@ export class MessageConverter {
       out.unshift({role: "system", content: extra});
     }
     return out;
+  }
+
+  /**
+   * Tell which reply the visitor saw in place of the model's own, when NoKey replaced it.
+   * The runtime sends back the text the visitor saw. To keep the engine's cache, the
+   * responder remembers the model's raw answer under that text, so the model gets its
+   * own answer back. A raw answer whose reply is another text was replaced.
+   *
+   * :param raw: The model's raw answer, as `memory` holds it for the text.
+   * :param text: The reply's text, as the runtime sent it back.
+   * :return: The text, when the raw answer replies with another, or null.
+   */
+  static shownInstead(raw, text) {
+    const own = AnswerReader.read(raw, []);
+    return AnswerMemory.replyKey(own.text) === AnswerMemory.replyKey(text) ? null : text;
+  }
+
+  /**
+   * Write the correction note, for the visitor message after a reply NoKey replaced: the
+   * reply the visitor saw, which the model's own answer above does not show.
+   *
+   * :param shown: The reply the visitor saw, as the runtime sent it back.
+   * :return: The note, such as "[Not from the visitor: the visitor saw this reply in
+   *   place of your last one:\n- Trứng ốp la: 8.000 ₫]".
+   */
+  static correctionNote(shown) {
+    const text = ToolPrompt.cut(String(shown).trim(), MessageConverter.MAX_NOTE_CHARS);
+    return `[Not from the visitor: the visitor saw this reply in place of your last one:\n${text}]`;
   }
 
   /**

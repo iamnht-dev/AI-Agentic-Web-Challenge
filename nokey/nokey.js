@@ -122,13 +122,26 @@ export class NoKey {
   }
 
   /**
-   * Every answered step in this tab, for measurements: what it read, the model's raw
-   * answer, the cache's use, its seconds and token counts, and the answer.
+   * Every generation in this tab, for measurements: every message it read, as [{role,
+   * content}], the model's raw answer, the cache's use, its seconds and token counts,
+   * its kind and answer, and the guard that acted on it; with a lookup's arguments,
+   * names and records, the reply check's verdict, and the reply sent, when it has them.
+   * src/core/answer-loop.js describes each field.
    *
    * :return: The steps, oldest first.
    */
   static get steps() {
     return NoKey.#responder.steps;
+  }
+
+  /**
+   * The conversation, for measurements: NoKey.session.index.summary() describes the
+   * Data_Index, the lists of records NoKey found in the site's data.
+   *
+   * :return: The Session. Read it, but do not change it.
+   */
+  static get session() {
+    return NoKey.#session;
   }
 
   /**

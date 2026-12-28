@@ -11,7 +11,10 @@
 //   {"reply": "<text for the visitor>"}                       to answer
 //
 // The tool names and argument schemas in the JSON schema come from the request, so a
-// call always names a real tool with arguments of the right shape.
+// call always names a real tool with arguments of the right shape. Once the site's data
+// has brought lists, a call can also name nokey_lookup, NoKey's own tool over that data
+// (grounding/lookup.js), which NoKey runs itself and the runtime never sees.
+import { Lookup } from "../grounding/lookup.js";
 import { Language } from "./language.js";
 
 /**
@@ -103,58 +106,127 @@ export class ToolPrompt {
   static PLAN = {type: "string", maxLength: 120};
 
   /**
+   * The schema of the language a reply names right before its text.
+   */
+  static LANGUAGE = {type: "string", maxLength: 30};
+
+  /**
+   * Most nokey_lookup calls in one answer: NoKey runs one lookup, then gives the model
+   * its result before the model goes on.
+   */
+  static MAX_LOOKUP_CALLS = 1;
+
+  /**
+   * The fixed plan of the fallback sentence, which NoKey asks for when a reply's amounts
+   * stay wrong after one retry (Requirement 4.7).
+   */
+  static FALLBACK_PLAN = "say that I could not confirm the answer and that the page shows the details, with no amounts";
+
+  /**
    * Build the JSON schema the model's answer must match. Every answer starts with a
    * short plan, then "next": the name of the tool to call, or "reply". Small models pick
    * the right tool far more reliably by name than with an implicit choice. A reply names
    * its language right before its text, which keeps small models in the visitor's
    * language.
    *
+   * With a lookup schema, the answer can also call nokey_lookup, in the shape of a site
+   * tool's call but once only, with the arguments that schema allows. With none, the
+   * schema is the one NoKey used before it had the lookup.
+   *
    * :param tools: The function definitions from usableTools().
-   * :return: The schema.
+   * :param lookupSchema: The schema of nokey_lookup's arguments, from Lookup.schema(),
+   *   or null or undefined when the index holds no list. An anyOf with no branch counts
+   *   as none, since no call could match it.
+   * :return: The schema: an anyOf with one branch per tool, then nokey_lookup's, then
+   *   the reply's; or the reply's alone when there is no other branch.
    */
-  static answerSchema(tools) {
-    const reply = {
+  static answerSchema(tools, lookupSchema = null) {
+    const branches = tools.map((fn) => ToolPrompt.callBranch(fn.name, ToolPrompt.cleanSchema(fn.parameters), ToolPrompt.MAX_CALLS));
+    const offered = lookupSchema !== null && typeof lookupSchema === "object" && !Array.isArray(lookupSchema)
+      && !(Array.isArray(lookupSchema.anyOf) && lookupSchema.anyOf.length === 0);
+    if (offered) {
+      // LookupSchema uses only SCHEMA_KEYWORDS, so the schema goes in as it is.
+      branches.push(ToolPrompt.callBranch(Lookup.NAME, lookupSchema, ToolPrompt.MAX_LOOKUP_CALLS));
+    }
+    const reply = ToolPrompt.replySchema();
+    return branches.length === 0 ? reply : {anyOf: [...branches, reply]};
+  }
+
+  /**
+   * Build the branch of an answer that calls one tool: the plan, "next" with the tool's
+   * name, then 1 to `most` calls of that tool.
+   *
+   * :param name: The tool's name.
+   * :param args: The schema of its arguments.
+   * :param most: The most calls in one answer.
+   * :return: The object schema.
+   */
+  static callBranch(name, args, most) {
+    return {
       type: "object",
       properties: {
         plan: ToolPrompt.PLAN,
+        next: {const: name},
+        tool_calls: {
+          type: "array",
+          minItems: 1,
+          maxItems: most,
+          items: {
+            type: "object",
+            properties: {
+              name: {const: name},
+              arguments: args,
+            },
+            required: ["name", "arguments"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["plan", "next", "tool_calls"],
+      additionalProperties: false,
+    };
+  }
+
+  /**
+   * Build the schema of an answer that can only reply: the reply branch of
+   * answerSchema(). NoKey uses it when the model must reply now, as after its lookups.
+   *
+   * :return: The schema.
+   */
+  static replySchema() {
+    return ToolPrompt.replyBranch(ToolPrompt.PLAN);
+  }
+
+  /**
+   * Build the schema of the fallback sentence: a reply whose plan is FALLBACK_PLAN, so
+   * the model writes, in the visitor's language, that it could not confirm the answer
+   * and that the page shows the details (Requirement 4.7). The model reads the plan as
+   * its own and writes the language and the reply after it. The grammar engine's
+   * keywords cannot keep amounts out of a text, so the caller checks the sentence.
+   *
+   * :return: The schema, which AnswerReader.read() reads as a reply.
+   */
+  static fallbackSchema() {
+    return ToolPrompt.replyBranch({const: ToolPrompt.FALLBACK_PLAN});
+  }
+
+  /**
+   * Build the object schema of a reply.
+   *
+   * :param plan: The schema of its plan.
+   * :return: The schema: plan, "next" with "reply", the language, then the text.
+   */
+  static replyBranch(plan) {
+    return {
+      type: "object",
+      properties: {
+        plan: plan,
         next: {const: "reply"},
-        language: {type: "string", maxLength: 30},
+        language: ToolPrompt.LANGUAGE,
         reply: {type: "string"},
       },
       required: ["plan", "next", "language", "reply"],
       additionalProperties: false,
-    };
-    if (tools.length === 0) {
-      return reply;
-    }
-    const branches = [];
-    for (const fn of tools) {
-      branches.push({
-        type: "object",
-        properties: {
-          plan: ToolPrompt.PLAN,
-          next: {const: fn.name},
-          tool_calls: {
-            type: "array",
-            minItems: 1,
-            maxItems: ToolPrompt.MAX_CALLS,
-            items: {
-              type: "object",
-              properties: {
-                name: {const: fn.name},
-                arguments: ToolPrompt.cleanSchema(fn.parameters),
-              },
-              required: ["name", "arguments"],
-              additionalProperties: false,
-            },
-          },
-        },
-        required: ["plan", "next", "tool_calls"],
-        additionalProperties: false,
-      });
-    }
-    return {
-      anyOf: [...branches, reply],
     };
   }
 
@@ -214,8 +286,34 @@ export class ToolPrompt {
   }
 
   /**
-   * Write the instructions NoKey adds to the system prompt: the tools, the answer shapes
-   * and the site's examples.
+   * How to call nokey_lookup, after Lookup.DESCRIPTION in the instructions. The words are
+   * fixed, as the description's are: the lists reach the model in notes next to the data
+   * and in the grammar.
+   */
+  static LOOKUP_USE = [
+    `To call it, answer {"plan":"<a few words>","next":"${Lookup.NAME}","tool_calls":[{"name":"${Lookup.NAME}","arguments":{"list":...,"filters":[...],"sortBy":...,"descending":...,"limit":...}}]}, with one call.`,
+    "Its result comes back in the next message.",
+    "It reads only the site data you already have: when you have none, call the site's tool that gives it first.",
+  ].join(" ");
+
+  /**
+   * The rule for a visitor message that the site does not cover (Requirement 5.3).
+   */
+  static SCOPE_RULE = "SCOPE: when the visitor asks for something that the site's instructions and tools do not cover, do not make up an answer: say that you cannot help with that here, and say what you can help with on this site.";
+
+  /**
+   * The rule for a question that nothing answers (Requirement 5.4).
+   */
+  static UNSURE_RULE = "UNSURE: when no tool result, no note from the page and no instruction answers the visitor's question, and no tool can find the answer, say that you are not sure instead of guessing.";
+
+  /**
+   * Write the instructions NoKey adds to the system prompt: the tools, nokey_lookup, the
+   * answer shapes, the rules and the site's examples.
+   *
+   * They depend on the tools and the examples alone, never on the Data_Index, so the
+   * system prompt stays the same text as data arrives and the model reuses its cache
+   * (Requirement 3.14). So nokey_lookup is described in the same words whether or not
+   * the grammar offers it yet.
    *
    * :param tools: The function definitions from usableTools().
    * :param examples: The site's examples, as [{visitor, note, answer, result, reply}], or
@@ -233,6 +331,8 @@ export class ToolPrompt {
       }
       lines.push("");
     }
+    lines.push(`LOOKUP. ${Lookup.DESCRIPTION} ${ToolPrompt.LOOKUP_USE}`);
+    lines.push("");
     lines.push("HOW TO ANSWER. Answer with JSON only. Start with \"plan\": a few words on what the visitor wants. Then \"next\": the name of the tool to call, or \"reply\".");
     if (tools.length) {
       lines.push(`{"plan":"<a few words>","next":"<tool name>","tool_calls":[{"name":"<the same tool name>","arguments":{...}}]} to call a tool. Call a tool whenever the visitor asks you to do something, such as adding to the order or placing it: a reply alone does nothing. You may list up to ${ToolPrompt.MAX_CALLS} calls of that tool. Their results come back in the next message.`);
@@ -241,6 +341,8 @@ export class ToolPrompt {
     if (tools.length) {
       lines.push("Call a tool first whenever you need a fact you do not have yet. Never put a fact in a reply that no tool result, no note from the page and no visitor message gave you.");
     }
+    lines.push(ToolPrompt.SCOPE_RULE);
+    lines.push(ToolPrompt.UNSURE_RULE);
     lines.push(Language.RULE);
     lines.push("FORMAT: keep each reply short. When a reply names several dishes, people or amounts, put each on its own line as a Markdown list item that starts with \"- \". Do not use emoji.");
     const known = new Set(tools.map((fn) => fn.name));

@@ -1,5 +1,6 @@
-// Checks that the Demo_Site's chat answers no message itself (Requirement 1.2), and that
-// a suggestion goes to the runtime as the visitor's message (Requirement 1.3).
+// Checks that the Demo_Site's chat answers no message itself (Requirement 1.2), that a
+// suggestion goes to the runtime as the visitor's message (Requirement 1.3), and that the
+// live bubble names NoKey's steps, its lookup and its check among them (Requirement 6.4).
 //
 // The page's chat code runs on stub DOM elements, wired as site.js wires it once the
 // runtime has drawn the chat. RuntimeChat stands in for that chat: it takes a message
@@ -10,6 +11,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { renderMarkdown } from "../runtime/cruse-render.js";
 import { EnterKey } from "../runtime/enter-key.js";
 import { StubDocument } from "./stub_document.mjs";
 import { StubMutationObserver } from "./stub_mutation_observer.mjs";
@@ -155,6 +157,44 @@ function settled() {
   return new Promise((resolve) => setTimeout(resolve, 20));
 }
 
+/**
+ * Find the first element with a class inside another, as querySelector(".name") would.
+ * The stub DOM cannot search by class.
+ *
+ * :param element: The element to search in.
+ * :param name: The class.
+ * :return: The element, or null.
+ */
+function withClass(element, name) {
+  for (const child of element.children) {
+    if (child.nodeType !== 1) {
+      continue;
+    }
+    if (child.classList.contains(name)) {
+      return child;
+    }
+    const found = withClass(child, name);
+    if (found) {
+      return found;
+    }
+  }
+  return null;
+}
+
+/**
+ * Read the words an element shows, as textContent does in a browser. A stub element
+ * keeps the text it is given apart from its children.
+ *
+ * :param node: An element or a text node.
+ * :return: The text.
+ */
+function shownText(node) {
+  if (node.nodeType === 3) {
+    return node.textContent;
+  }
+  return node.children.length ? node.children.map(shownText).join("") : node.textContent;
+}
+
 test("the chat answers no message itself: each one reaches the runtime, and the page adds no reply", async () => {
   const chat = new RuntimeChat();
   const chips = suggestionButtons();
@@ -201,4 +241,52 @@ test("a suggestion puts its words in the input and clicks send", async () => {
     assert.equal(suggestions.hidden, true, "the suggestions go once a message is sent");
   }
   assert.deepEqual(chat.turns, SUGGESTIONS);
+});
+
+test("the live bubble names NoKey's lookup and its check, then shows the checked reply", async () => {
+  const chat = new RuntimeChat();
+  ChatLive.watchTurns();
+  // watchTurns() loads the runtime's Markdown renderer in the background: give it now,
+  // so the reply is drawn as in a browser from its first piece.
+  ChatLive.renderMarkdown = renderMarkdown;
+  const progress = (detail) => window.dispatchEvent(new CustomEvent("nokey:progress", {detail: detail}));
+  // The runtime starts the turn with its status line, as runtime/ui.js draws it.
+  const line = document.createElement("div");
+  line.className = "ns-msg bot ns-turn-status";
+  const status = document.createElement("span");
+  status.className = "ns-turn-status-text";
+  status.textContent = "Planning your request…";
+  line.append(status);
+  line.provide(".ns-turn-status-text", [status]);
+  chat.messages.append(line);
+  chat.changed([line], []);
+  await settled();
+  const words = withClass(line, "live-words");
+  const draft = withClass(line, "live-draft");
+  assert.equal(words.textContent, ChatLive.STEPS.reading);
+  // NoKey looks the question up, writes its reply and checks it. It sends no draft text:
+  // the checked reply comes in pieces, as the runtime's answer.
+  const plan = "Find the cheapest dish that is not a drink";
+  progress({phase: "planning", plan: plan});
+  progress({phase: "tool", tool: "nokey_lookup", plan: plan});
+  assert.equal(words.textContent, ChatLive.STEPS.nokey_lookup);
+  progress({phase: "writing", plan: plan});
+  progress({phase: "checking"});
+  assert.equal(words.textContent, ChatLive.STEPS.checking);
+  assert.equal(shownText(draft), "");
+  ChatLive.typed("Trứng ốp la ");
+  await new Promise((resolve) => setTimeout(resolve, ChatLive.DRAFT_MS * 2));
+  assert.equal(words.textContent, ChatLive.STEPS.writing, "the line says the reply is being typed");
+  assert.equal(shownText(draft), "Trứng ốp la");
+  assert.ok(withClass(draft, "live-caret"), "a caret follows the words typed so far");
+  // NoKey is done just after the last piece: the whole reply shows at once, with no caret.
+  ChatLive.typed("costs 8.000 ₫.");
+  progress({phase: "done"});
+  assert.equal(shownText(draft), "Trứng ốp la costs 8.000 ₫.");
+  assert.equal(withClass(draft, "live-caret"), null);
+  // The runtime removes its line once the answer is complete, and the turn is over.
+  chat.messages.replaceChildren();
+  chat.changed([], [line]);
+  await settled();
+  assert.equal(ChatLive.live, null);
 });

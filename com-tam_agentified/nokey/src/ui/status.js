@@ -84,8 +84,11 @@ export class Status {
    * Tell the page what the model is doing now, with a "nokey:progress" window event.
    *
    * :param detail: phase, one of "reading" (with afterTool, true when it reads a tool's
-   *   result), "planning", "tool" (with tool, the tool's name), "writing" (with text, the
-   *   reply so far) or "done"; and plan, the model's plan as far as it is written.
+   *   result), "planning", "tool" (with tool, the tool's name, nokey_lookup included,
+   *   while the model calls it and while NoKey runs a lookup), "writing" (while the model
+   *   writes a reply), "checking" (while NoKey checks a reply, before the reply's first
+   *   piece goes out) or "done"; and plan, the model's plan as far as it is written. No
+   *   event carries the reply's text: the reply reaches the page only once it is checked.
    */
   static progress(detail) {
     try {

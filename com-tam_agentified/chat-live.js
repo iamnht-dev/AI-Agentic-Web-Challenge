@@ -10,7 +10,8 @@
 export class ChatLive {
   /**
    * What the live line says at each step of a turn: by NoKey's phase, or by the name of
-   * the tool the assistant uses.
+   * the tool the assistant uses, NoKey's own lookup in the menu among them. NoKey's
+   * "done" has no words: the answer, or the runtime's words for the next step, follow it.
    */
   static STEPS = {
     reading: "Reading your message",
@@ -18,10 +19,12 @@ export class ChatLive {
     planning: "Thinking",
     tool: "Working on it",
     writing: "Typing",
+    checking: "Checking the answer against the menu",
     website_get_restaurant_state: "Checking the menu and your order",
     website_add_to_cart: "Adding to your order",
     website_set_cart_quantities: "Updating your order",
     website_place_demo_order: "Getting your order ready to confirm",
+    nokey_lookup: "Looking it up in the menu",
   };
 
   /**
@@ -331,8 +334,9 @@ export class ChatLive {
   }
 
   /**
-   * Follow the on-device model, which tells more than the runtime: what it plans, and
-   * which tool it chose while it is still writing the call.
+   * Follow the on-device model, which tells more than the runtime: what it plans, which
+   * tool it chose while it is still writing the call, its lookups in the menu, and its
+   * check of the reply before it sends it.
    *
    * :param detail: NoKey's progress: phase, plan and tool.
    */
@@ -351,6 +355,9 @@ export class ChatLive {
     } else if (detail.phase === "writing") {
       ChatLive.say(ChatLive.STEPS.writing);
       ChatLive.showPlan(detail.plan);
+    } else if (detail.phase === "checking") {
+      // NoKey checks the reply against the site's data, then sends it in pieces.
+      ChatLive.say(ChatLive.STEPS.checking);
     } else if (detail.phase === "done" && ChatLive.live.typing) {
       // The whole reply is written: show all of it now, the size it will keep.
       clearTimeout(ChatLive.live.timer);
@@ -440,6 +447,11 @@ export class ChatLive {
         last = last.lastElementChild;
       }
       last.append(ChatLive.part("span", "live-caret"));
+    }
+    if (!live.typing) {
+      // The reply starts to show. NoKey sends its reply only after its check, so the
+      // line would still name the check.
+      ChatLive.say(ChatLive.STEPS.writing);
     }
     live.typing = true;
     live.root.classList.add("is-typing");

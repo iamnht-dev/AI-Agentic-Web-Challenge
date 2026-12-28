@@ -2,7 +2,8 @@
 //
 // Small models drift to English when tool results are in English. NoKey's instructions
 // carry a rule for the reply's language, and each visitor message and each tool result
-// is followed by a reminder that names the language when the code can tell it.
+// is followed by a reminder that names the language when the code can tell it. After
+// tool results, the reminder also asks the model to report only what they say happened.
 
 /**
  * Tells which language a message is in, and writes the rule and the reminders that
@@ -16,13 +17,24 @@ export class Language {
   static RULE = "LANGUAGE: write every reply in the language of the visitor's latest message, whatever language that is (Vietnamese, English, French, Japanese, Korean, Chinese, Spanish, German, Thai, Indonesian and any other), even when tool results are in another language. Each visitor message ends with a tag that names its language. Keep names, such as dish names, as the tool results write them.";
 
   /**
+   * The rule the reminder after tool results starts with (Requirement 5.5): a small model
+   * can say an order was placed when the result says it was refused, or add a fact no
+   * result gave.
+   */
+  static RESULTS_RULE = "Report only what the results say happened.";
+
+  /**
    * The reminder added after tool results and after each visitor message. It names the
    * language when the code can tell it, because small models follow "reply in French"
-   * far better than "reply in the visitor's language".
+   * far better than "reply in the visitor's language" (Requirement 5.6). After tool
+   * results it starts with RESULTS_RULE, so the language still comes last, right before
+   * the model writes.
    *
    * :param visitor: The visitor's latest message.
    * :param afterResult: True after tool results, where the model should usually reply.
-   * :return: The reminder.
+   * :return: The reminder, such as "(Language of this message: French.)" or "(Report
+   *   only what the results say happened. If these results answer the visitor, reply
+   *   now, in French.)". When the code cannot tell the language, it names none.
    */
   static reminder(visitor, afterResult) {
     const language = Language.detect(visitor);
@@ -30,7 +42,7 @@ export class Language {
       ? `in ${language}`
       : `in the same language as the visitor's message: "${Language.plainText(visitor).slice(0, 60)}"`;
     return afterResult
-      ? `(If these results answer the visitor, reply now, ${target}.)`
+      ? `(${Language.RESULTS_RULE} If these results answer the visitor, reply now, ${target}.)`
       : `(Language of this message: ${language || "the same as the message above"}.)`;
   }
 
@@ -53,9 +65,15 @@ export class Language {
 
   /**
    * Common words of languages written in Latin letters.
+   *
+   * Vietnamese visitors often type without diacritics and with informal words, as in
+   * "co ... ko", so Vietnamese also has common words written that way. They leave out
+   * words that other languages here use, such as an, la, va, di, de, the, may, ma, con
+   * and roi, and words of dish names, such as com, tam, bi and chay.
    */
   static WORDS = {
-    Vietnamese: "không có cho tôi mình bạn món nào gì được và với là của nhé ạ đi muốn bao nhiêu mấy giờ đâu thế nhỉ ơi em anh chị cái này kia những các rồi chưa sao",
+    Vietnamese: "không có cho tôi mình bạn món nào gì được và với là của nhé ạ đi muốn bao nhiêu mấy giờ đâu thế nhỉ ơi em anh chị cái này kia những các rồi chưa sao"
+      + " khong ko hok co gi duoc dc voi cua nhe nha muon nhieu gio dau nhi cai nay cac chua vay phai toi ban thi nua giup xem nhat hom ngay khi neu cung truoc sau tinh giao uong xin",
     English: "the a an for and me my is are what which how when where who can i you to of with please do does have want add order some any it this that not",
     French: "le la les des est sont quels quelles quel quelle je vous pour avec et une un du de plats qui que ou il y a pas voudrais combien est-ce",
     Spanish: "el los las es son qué cuál cuáles para con y una un por quiero platos hay cuánto dónde no me gustaría tienen",

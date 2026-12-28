@@ -6,7 +6,12 @@
 // back in place of the runtime's copies; the page's note for each visitor message, to
 // repeat it exactly; every message the cache holds, to send in place of a history the
 // runtime condensed; and the primed opening, which the warmup makes while the page loads.
+//
+// It also keeps what NoKey learns from the conversation: the Data_Index of the lists of
+// records in its Site_Data, the last reply, and the reply the visitor saw when NoKey put
+// one in place of the model's. A new chat starts them again from the facts read ahead.
 import { ANSWER_ROOM, CONTEXT } from "../engine/models.js";
+import { DataIndex } from "../grounding/data-index.js";
 import { Language } from "../prompt/language.js";
 import { MessageConverter } from "../prompt/messages.js";
 
@@ -51,6 +56,28 @@ export class Session {
     this.prime = null;
     this.primeSource = null;
     this.primeFile = Promise.resolve(null);
+
+    /**
+     * The Data_Index: the lists of records in the conversation's Site_Data. absorb()
+     * adds each request's tool results, and absorbReadAhead() the facts the site gives
+     * NoKey to read ahead, which readAheadFacts keeps, as {source, value}, for reset().
+     */
+    this.index = new DataIndex();
+    this.readAheadFacts = null;
+
+    /**
+     * The last turn's visitor message and reply, as {visitor, reply}, and the reply the
+     * visitor saw when NoKey put it in place of the model's, or null. The responder sets
+     * them, and a new chat clears them.
+     */
+    this.lastReply = null;
+    this.correction = null;
+
+    /**
+     * The system prompt of the agent the visitor talks to, from the first request, or
+     * null before it. isNewChat() looks for it.
+     */
+    this.chatSystem = null;
   }
 
   /**
@@ -76,6 +103,123 @@ export class Session {
     }
     this.notes.set(key, note);
     return note;
+  }
+
+  /**
+   * Add every tool result in a request to the index, under the name of the tool that
+   * returned it, from the call the result answers. A result that holds JSON brings its
+   * lists of records. Any other text brings no list, only its numbers, which the reply
+   * check then knows as the site's. The first request also gives the system prompt of
+   * the agent the visitor talks to, for isNewChat().
+   *
+   * The runtime sends a turn's tool results again with each of its requests, so they
+   * are added again in their order, and the newest result's list is the one kept.
+   *
+   * :param request: The request's JSON body.
+   * :return: The lists the request's tool results brought, as DataIndex.add() gives them.
+   */
+  absorb(request) {
+    const messages = Session.messagesOf(request);
+    if (this.chatSystem === null) {
+      this.chatSystem = Session.systemOf(messages);
+    }
+    const names = new Map();
+    const lists = [];
+    for (const message of messages) {
+      if (message?.role === "assistant" && Array.isArray(message.tool_calls)) {
+        for (const call of message.tool_calls) {
+          names.set(call?.id, call?.function?.name);
+        }
+      } else if (message?.role === "tool") {
+        const source = names.get(message.tool_call_id) || message.name || "";
+        lists.push(...this.index.add(source, MessageConverter.text(message.content)));
+      }
+    }
+    return lists;
+  }
+
+  /**
+   * Keep the facts the site gives NoKey to read ahead, and add their lists to the index,
+   * so they are there before the first visitor message. reset() adds them again, since
+   * they hold for every chat of the visit.
+   *
+   * :param ahead: The facts, as install()'s readAhead option gives them: {tool, note,
+   *   result}. Their lists have the tool's name as their source, as the tool's own
+   *   result would. result is a value, or its JSON text.
+   * :return: The lists the facts brought, as DataIndex.add() gives them.
+   */
+  absorbReadAhead(ahead) {
+    const value = typeof ahead.result === "string" ? ahead.result : JSON.stringify(ahead.result);
+    this.readAheadFacts = {source: String(ahead.tool), value: value};
+    return this.index.add(this.readAheadFacts.source, value);
+  }
+
+  /**
+   * Tell whether a request starts a new chat, as the runtime's new chat does: it holds
+   * one visitor message and no earlier answer, and it is for the agent the visitor talks
+   * to. An agent that the site's agents call gets a request of the same shape in the
+   * middle of a turn, with its own system prompt, and that starts no chat.
+   *
+   * :param request: The request's JSON body.
+   * :return: True when reset() should run before the request is answered.
+   */
+  isNewChat(request) {
+    const messages = Session.messagesOf(request);
+    const visitor = messages.filter((message) => message?.role === "user").length;
+    const answered = messages.some((message) => message?.role === "assistant");
+    return visitor === 1 && !answered && this.isChatAgent(request);
+  }
+
+  /**
+   * Tell whether a request is for the agent the visitor talks to: its system prompt is
+   * the one the first request gave, or no request came yet. The responder keeps the
+   * last reply of this agent only, since an agent that the site's agents call answers
+   * them, not the visitor.
+   *
+   * :param request: The request's JSON body.
+   * :return: True when it is.
+   */
+  isChatAgent(request) {
+    return this.chatSystem === null || Session.systemOf(Session.messagesOf(request)) === this.chatSystem;
+  }
+
+  /**
+   * Start a new chat: forget what the conversation added, and keep what holds for every
+   * chat of the visit. The index goes back to the lists of the facts read ahead. The
+   * last reply, the correction, the model's raw answers and the page's notes go. The
+   * primed opening, the prime file and what the engine's cache holds stay, so the new
+   * chat still starts from the primed cache.
+   */
+  reset() {
+    this.index = new DataIndex();
+    if (this.readAheadFacts) {
+      this.index.add(this.readAheadFacts.source, this.readAheadFacts.value);
+    }
+    this.lastReply = null;
+    this.correction = null;
+    this.memory.clear();
+    this.notes.clear();
+  }
+
+  /**
+   * Give a request's messages.
+   *
+   * :param request: The request's JSON body.
+   * :return: Its messages, or [] when it has none.
+   */
+  static messagesOf(request) {
+    return Array.isArray(request?.messages) ? request.messages : [];
+  }
+
+  /**
+   * Give the text of a request's system prompt.
+   *
+   * :param messages: The request's messages.
+   * :return: The first message's text when it is a system message, else "".
+   */
+  static systemOf(messages) {
+    const first = messages[0];
+    return first?.role === "system" ? MessageConverter.text(first.content) : "";
   }
 
   /**

@@ -150,6 +150,22 @@ export class StubDocument {
   }
 
   /**
+   * Create a text node, as the runtime's Markdown renderer does for each run of text.
+   *
+   * :param text: The text.
+   * :return: A text node: nodeType 3, with the text as textContent.
+   */
+  createTextNode(text) {
+    return {
+      nodeType: 3,
+      textContent: String(text),
+      toString() {
+        return this.textContent;
+      },
+    };
+  }
+
+  /**
    * Accept document-level listeners from page code.
    *
    * :param name: The event name.

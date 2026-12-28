@@ -1,8 +1,11 @@
 // Reads the model's JSON answers, with no browser dependencies so Node tests can run it.
 //
 // The model answers in the JSON shapes ToolPrompt.answerSchema() allows: a plan, the
-// next step, then tool calls or a reply. NoKey reads the finished answer, and the
-// plan, the next step and the reply's text while the model is still writing it.
+// next step, then calls of a site tool, a call of nokey_lookup, or a reply. NoKey reads
+// the finished answer, and the plan and the next step while the model is still writing
+// it. The reply's text waits for the finished answer: the visitor sees a reply only once
+// NoKey has checked it.
+import { Lookup } from "../grounding/lookup.js";
 import { ToolPrompt } from "./tool-prompt.js";
 
 /**
@@ -52,7 +55,8 @@ export class AnswerReader {
    *
    * :param raw: The answer's text so far.
    * :return: {plan, next}: the plan as far as it is written, or ""; and the name of the
-   *   tool to call, or "reply", or null until the model has written it in full.
+   *   tool to call, nokey_lookup included, or "reply", or null until the model has
+   *   written it in full.
    */
   static progressOf(raw) {
     const text = String(raw ?? "");
@@ -76,9 +80,15 @@ export class AnswerReader {
   /**
    * Read the model's answer.
    *
+   * nokey_lookup is NoKey's own tool, which NoKey runs itself, so an answer that calls it
+   * is a lookup, whatever tools the request offers, and its call never joins the calls
+   * that go to the runtime.
+   *
    * :param raw: The model's text.
    * :param tools: The function definitions from ToolPrompt.usableTools().
-   * :return: {kind: "calls", calls: [{name, arguments}]} or {kind: "reply", text}.
+   * :return: {kind: "calls", calls: [{name, arguments}]}, with calls of these tools only;
+   *   {kind: "lookup", arguments}, with the arguments of the answer's first call of
+   *   nokey_lookup, for Lookup.run(); or {kind: "reply", text}.
    */
   static read(raw, tools) {
     // Qwen3 can open its answer with an empty thinking block.
@@ -89,97 +99,24 @@ export class AnswerReader {
     } catch {
       return {kind: "reply", text: AnswerReader.partialReply(text)};
     }
+    const given = value && Array.isArray(value.tool_calls) ? value.tool_calls : [];
+    const lookup = given.find((call) => call && call.name === Lookup.NAME);
+    if (lookup) {
+      return {kind: "lookup", arguments: lookup.arguments ?? {}};
+    }
     const known = new Set(tools.map((fn) => fn.name));
-    if (value && Array.isArray(value.tool_calls) && value.tool_calls.length) {
-      const calls = [];
-      for (const call of value.tool_calls.slice(0, ToolPrompt.MAX_CALLS)) {
-        if (call && known.has(call.name)) {
-          calls.push({name: call.name, arguments: call.arguments ?? {}});
-        }
+    const calls = [];
+    for (const call of given.slice(0, ToolPrompt.MAX_CALLS)) {
+      if (call && known.has(call.name)) {
+        calls.push({name: call.name, arguments: call.arguments ?? {}});
       }
-      if (calls.length) {
-        return {kind: "calls", calls: calls};
-      }
+    }
+    if (calls.length) {
+      return {kind: "calls", calls: calls};
     }
     if (value && typeof value.reply === "string") {
       return {kind: "reply", text: value.reply};
     }
     return {kind: "reply", text: text};
-  }
-}
-
-/**
- * Reads a reply's text while the model is still writing its JSON, so the visitor sees
- * the first words at once instead of after the whole answer.
- */
-export class ReplyStream {
-  constructor() {
-    // null until the answer's shape is known, then "reply", "calls", "other" or "done".
-    this.mode = null;
-    this.start = 0;
-    this.position = 0;
-  }
-
-  /**
-   * Read what the model has written so far.
-   *
-   * :param raw: All of the model's text so far.
-   * :return: The reply text that is new since the last call; "" when there is none.
-   */
-  feed(raw) {
-    const text = raw.replace(/^\s*<think>[\s\S]*?<\/think>\s*/, "");
-    if (/^\s*<think>/.test(text)) {
-      return "";
-    }
-    if (this.mode === null) {
-      if (/(^|[^\\])"tool_calls"\s*:/.test(text)) {
-        this.mode = "calls";
-      } else {
-        const reply = /(^|[^\\])"reply"\s*:\s*"/.exec(text);
-        if (reply) {
-          this.mode = "reply";
-          this.start = reply.index + reply[0].length;
-          this.position = this.start;
-        } else if (text.trim().length > 400) {
-          this.mode = "other";
-        }
-      }
-    }
-    if (this.mode !== "reply") {
-      return "";
-    }
-    const escapes = {n: "\n", t: "\t", r: "\r", b: "\b", f: "\f", "\"": "\"", "\\": "\\", "/": "/"};
-    let out = "";
-    let at = this.position;
-    while (at < text.length) {
-      const char = text[at];
-      if (char === "\"") {
-        this.mode = "done";
-        break;
-      }
-      if (char !== "\\") {
-        out += char;
-        at += 1;
-        continue;
-      }
-      // An escape: wait until it is complete.
-      const next = text[at + 1];
-      if (next === undefined) {
-        break;
-      }
-      if (next === "u") {
-        const hex = text.slice(at + 2, at + 6);
-        if (hex.length < 4) {
-          break;
-        }
-        out += String.fromCharCode(parseInt(hex, 16));
-        at += 6;
-      } else {
-        out += escapes[next] ?? next;
-        at += 2;
-      }
-    }
-    this.position = at;
-    return out;
   }
 }

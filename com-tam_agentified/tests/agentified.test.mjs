@@ -9,6 +9,7 @@ import { ActionRegistry } from "../runtime/actions.js";
 import { AgentNetwork, validateNetwork } from "../runtime/kernel.js";
 import { buildToolTable, dispatchToolCall, runAgent } from "../runtime/runner.js";
 import { TraceBus } from "../runtime/trace.js";
+import { statusTextForEvent } from "../runtime/turn-status.js";
 // The site's data and helpers touch no DOM when they load, so they can load first.
 import { PageState } from "../js/page-state.js";
 import { Prices } from "../js/prices.js";
@@ -1238,6 +1239,37 @@ class AgentifiedSiteTest {
   }
 
   /**
+   * The chat's live line has words for each step NoKey reports, and for each tool the
+   * assistant can use: the site's tools, by the name NoKey reports and by the name the
+   * runtime shows for any model, and NoKey's own lookup, which only NoKey reports.
+   * NoKey's "done" has no words on purpose: the answer, or the runtime's words for the
+   * tool the model called, follow it.
+   */
+  static async testLiveStepsNameEachTool() {
+    const { ChatLive } = await import("../chat-live.js");
+    const named = (words) => typeof words === "string" && words.trim() !== "";
+    for (const phase of ["reading", "planning", "tool", "writing", "checking"]) {
+      assert.ok(named(ChatLive.STEPS[phase]), `The live line has no words for NoKey's "${phase}" step.`);
+    }
+    assert.equal(ChatLive.STEPS.done, undefined, "NoKey's \"done\" names no step.");
+    const loaded = await AgentifiedSiteTest.load();
+    const tools = loaded.network.getAgentSpec(loaded.network.findFrontMan()).tools;
+    assert.ok(tools.length > 0, "The front agent has no tools.");
+    for (const name of [...tools, "nokey_lookup"]) {
+      // NoKey's "tool" step gives the name the model called.
+      assert.ok(named(ChatLive.STEPS[name]), `The live line has no words for ${name}.`);
+    }
+    for (const name of tools) {
+      // The runtime's status line says "Running Website Add To Cart…".
+      const shown = /^Running (.+)…$/.exec(statusTextForEvent({type: "tool.started", tool: {name: name}}))[1];
+      assert.equal(ChatLive.stepForTool(shown), ChatLive.STEPS[name], `The runtime shows ${name} as "${shown}".`);
+    }
+    // Each step reads as its own, and no tool gets the words for any tool.
+    const words = Object.values(ChatLive.STEPS);
+    assert.equal(new Set(words).size, words.length, "Two steps have the same words.");
+  }
+
+  /**
    * An engine stand-in with no key, a real model and no publisher funding.
    *
    * :param fields: The fields to change.
@@ -1276,4 +1308,4 @@ test("the chat asks for a key only when the site needs one from the visitor", Ag
 test("every answer comes from the assistant; the page answers no question itself", AgentifiedSiteTest.testEveryAnswerComesFromTheAssistant);
 test("the menu is one record per item with its fields, and no list is named after a question", AgentifiedSiteTest.testMenuIsOneRecordPerItem);
 test("a changed order says it is not placed yet", AgentifiedSiteTest.testChangedOrderIsNotPlaced);
-test("the live line names what each of the assistant's tools does", AgentifiedSiteTest.testLiveStepsNameEachTool);
+test("the live line names each of NoKey's steps and what each of the assistant's tools does", AgentifiedSiteTest.testLiveStepsNameEachTool);
