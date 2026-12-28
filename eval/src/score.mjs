@@ -8,14 +8,22 @@
 // Pure ES module with no imports; nothing from nokey/ is used.
 
 const LANGUAGES = ["vi", "en", "fr", "ja"];
-const STARTS_WORD = /^[\p{L}\p{N}]/u;
-const ENDS_WORD = /[\p{L}\p{N}]$/u;
-const STARTS_DIGIT = /^\p{N}/u;
-const ENDS_DIGIT = /\p{N}$/u;
+// Scripts that put no space between words: Chinese characters, kana, Hangul,
+// Thai, Lao, Khmer and Myanmar, with the marks they share, such as "ー".
+const UNSPACED = String.raw`[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}]`;
+// A letter or digit that goes on with a word, and a digit that goes on with a
+// number, are those of a script that puts spaces between words, such as Latin.
+// So a character of an unspaced script is a word edge, as in "Garden Roomです".
+const WORD_CHAR = String.raw`(?!${UNSPACED})[\p{L}\p{N}]`;
+const DIGIT = String.raw`(?!${UNSPACED})\p{N}`;
+const STARTS_WORD = new RegExp(`^${WORD_CHAR}`, "u");
+const ENDS_WORD = new RegExp(`${WORD_CHAR}$`, "u");
+const STARTS_DIGIT = new RegExp(`^${DIGIT}`, "u");
+const ENDS_DIGIT = new RegExp(`${DIGIT}$`, "u");
 // A number may touch a letter, as in "135.000đ", but not a digit, or a "." or
 // "," that goes on with a digit, as in "1.135.000" or "135.000,5".
-const BEFORE_NUMBER = /\p{N}[.,]?$/u;
-const AFTER_NUMBER = /^[.,]?\p{N}/u;
+const BEFORE_NUMBER = new RegExp(`${DIGIT}[.,]?$`, "u");
+const AFTER_NUMBER = new RegExp(`^[.,]?${DIGIT}`, "u");
 const NO_EDGES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const LETTERS = /\p{L}/gu;
 const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/gu;
@@ -24,7 +32,7 @@ const WORDS = /[\p{L}\p{M}\p{N}]+/gu;
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Currency markers. Symbols may touch anything; codes and words need a word
-// edge on the side away from the number.
+// edge on the side away from the number, as in "135.000 VNDです".
 const SYMBOL = ["₫", "$", "€", "¥", "円"].map(escape).join("|");
 const CODE = ["us$", "vnđ", "vnd", "đồng", "dong", "đ", "usd", "dollars", "dollar", "eur", "euros", "euro", "jpy", "yen"]
   .map((code) => code.normalize("NFC"))
@@ -37,8 +45,8 @@ const NUMBER = String.raw`(?<![\p{N}.,])\d+(?:[., ]\d{3}(?!\d))*(?:[.,]\d+)?`;
 // A marker then a number (group 1), or a number then a marker (group 2), with
 // at most one space between them.
 const AMOUNT = new RegExp(
-  String.raw`(?:${SYMBOL}|(?<![\p{L}\p{N}])(?:${CODE}))\s?(${NUMBER})` +
-    String.raw`|(${NUMBER})\s?(?:${SYMBOL}|(?:${CODE})(?![\p{L}\p{N}]))`,
+  String.raw`(?:${SYMBOL}|(?<!${WORD_CHAR})(?:${CODE}))\s?(${NUMBER})` +
+    String.raw`|(${NUMBER})\s?(?:${SYMBOL}|(?:${CODE})(?!${WORD_CHAR}))`,
   "giu",
 );
 
@@ -252,9 +260,11 @@ export class Score {
   }
 
   // Start indexes of non-overlapping matches of a normalized fact in normalized
-  // text, unless the fact holds Han, Hiragana or Katakana. A side of the fact
-  // that is a letter must not touch a letter or digit. A side that is a digit
-  // must not touch a digit, or a "." or "," next to a digit.
+  // text, with word edges unless the fact holds Han, Hiragana or Katakana. A
+  // side of the fact that is a letter must not touch a letter or digit. A side
+  // that is a digit must not touch a digit, or a "." or "," next to a digit.
+  // Letters and digits here are those of WORD_CHAR, so "garden room" is in
+  // "garden roomです" but not in "garden rooms".
   static #positions(text, fact) {
     const edges = !NO_EDGES.test(fact);
     const side = (digit, word, number, other) => (!edges ? null : digit.test(fact) ? number : word.test(fact) ? other : null);

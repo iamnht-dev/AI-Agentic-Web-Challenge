@@ -87,6 +87,42 @@ test("Japanese facts match without word edges", () => {
   assert.equal(Score.matches("ビーガンのカレーです", "カレー"), true);
 });
 
+const ROOMS = ["Harbor View Room", "Garden Room", "Lantern Room"];
+
+const queen = {
+  id: "q-queen-ja",
+  language: "ja",
+  message: "クイーンベッドの部屋はどれですか？",
+  mustInclude: [["Harbor View Room", "ハーバービュールーム"], ["Garden Room", "ガーデンルーム"]],
+  mustNotInclude: ["Lantern Room", "ランタンルーム"],
+};
+
+test("a Latin name that touches kana, Hangul or Thai is at a word edge", () => {
+  const result = run("Harbor View RoomとGarden Roomです", queen, { recordNames: ROOMS });
+  assert.equal(result.score, "Correct");
+  assert.deepEqual(result.found, queen.mustInclude);
+  assert.equal(result.replyLanguage, "ja");
+  assert.equal(Score.matches("お部屋はGarden Room。", "Garden Room"), true);
+  assert.equal(Score.matches("Garden Room은 1층입니다", "Garden Room"), true);
+  assert.equal(Score.matches("Garden Roomครับ", "Garden Room"), true);
+});
+
+test("a forbidden Latin name that touches kana is found", () => {
+  const result = run("Harbor View RoomとGarden RoomとLantern Roomです", queen, { recordNames: ROOMS });
+  assert.equal(result.score, "Wrong");
+  assert.deepEqual(result.forbiddenFound, ["Lantern Room"]);
+});
+
+test("a Latin name next to kana still does not match inside a longer Latin word", () => {
+  assert.equal(Score.matches("Garden Roomsがあります", "Garden Room"), false);
+  assert.equal(Score.matches("お部屋はXGarden Roomです", "Garden Room"), false);
+});
+
+test("a Japanese fact still needs no word edges next to Latin letters or kana", () => {
+  assert.equal(Score.matches("NewガーデンルームとHarbor View Room", "ガーデンルーム"), true);
+  assert.equal(Score.matches("ハーバービュールームとガーデンルームです", "ガーデンルーム"), true);
+});
+
 test("amounts reads a marker before or after a number", () => {
   assert.deepEqual(Score.amounts("Giá 1.250.000 ₫, hoặc 12,50 €"), [
     { text: "1.250.000 ₫", value: 1250000 },
@@ -107,6 +143,7 @@ test("amounts reads a marker before or after a number", () => {
 test("a currency code needs a word edge, a symbol does not", () => {
   assert.deepEqual(Score.amounts("Còn 2 đĩa và 3 dongle"), []);
   assert.deepEqual(Score.amounts("Tổng 135.000đ."), [{ text: "135.000đ", value: 135000 }]);
+  assert.deepEqual(Score.amounts("合計は135.000 VNDです"), [{ text: "135.000 VND", value: 135000 }]);
 });
 
 test("Wrong when the reply states an amount no record gives", () => {

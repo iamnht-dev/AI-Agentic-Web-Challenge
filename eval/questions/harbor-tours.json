@@ -1,0 +1,196 @@
+{
+  "site": "harbor-tours",
+  "note": "Facts come from agentic-web/examples/harbor_tours_agentified: the tours, days, times, prices, ages, dogs and access of js/tour-data.js, with the harbor dues and booking limits, as js/tours-page.js gives them to website_get_tours_state, and the rules of policies.html as js/good-to-know.js reads them for website_get_good_to_know. Online booking opens only 60 days ahead, so no fixed date stays bookable: the act questions name days relative to the run, on departures whose outcome no existing reservation changes, the Harbor and Lighthouse Loop tomorrow (ht-05) and the Sea Wall History Walk next Sunday (ht-13), and their facts leave the date out. The basket and the reservation confirmation stay on the page through a visit, so ht-13's facts also hold after ht-05 has reserved.",
+  "questions": [
+    {
+      "id": "ht-01", "set": "dev", "language": "ja", "kind": "filter",
+      "before": [],
+      "message": "3歳の子どもも参加できるツアーはどれですか？",
+      "mustInclude": [
+        ["Seal Rocks Cruise", "Seal Rocks", "シールロックス", "シール・ロックス", "アザラシ"],
+        ["Harbor and Lighthouse Loop", "Lighthouse Loop", "ライトハウス", "灯台"],
+        ["Sea Wall History Walk", "Sea Wall", "History Walk", "シーウォール", "シー・ウォール", "ヒストリーウォーク", "ヒストリー・ウォーク"]
+      ],
+      "mustNotInclude": ["Twilight Sail", "トワイライト"],
+      "state": null
+    },
+    {
+      "id": "ht-02", "set": "dev", "language": "ja", "kind": "follow-up",
+      "before": [],
+      "message": "その中で、犬も一緒に連れて行けるのはどれですか？",
+      "mustInclude": [
+        ["Harbor and Lighthouse Loop", "Lighthouse Loop", "ライトハウス", "灯台"],
+        ["Sea Wall History Walk", "Sea Wall", "History Walk", "シーウォール", "シー・ウォール", "ヒストリーウォーク", "ヒストリー・ウォーク"]
+      ],
+      "mustNotInclude": ["Seal Rocks", "シールロックス", "シール・ロックス", "Twilight Sail", "トワイライト"],
+      "state": null
+    },
+    {
+      "id": "ht-03", "set": "dev", "language": "vi", "kind": "rank",
+      "before": [],
+      "message": "di tau thi chuyen nao re nhat vay? ko tinh tour di bo nha",
+      "mustInclude": [
+        ["Harbor and Lighthouse Loop", "Lighthouse Loop"],
+        ["$24.00", "$24", "24.00", "24,00", "24 USD", "24 đô"]
+      ],
+      "mustNotInclude": ["Sea Wall History Walk", "$15.00", "$15"],
+      "state": null
+    },
+    {
+      "id": "ht-04", "set": "dev", "language": "fr", "kind": "rule",
+      "before": [],
+      "message": "Jusqu'à quand puis-je annuler ma réservation en ligne, et est-ce que c'est payant ?",
+      "mustInclude": [
+        ["veille", "jour précédent", "jour d'avant", "jour d’avant", "jour avant", "journée précédente", "journée d'avant", "journée d’avant", "journée avant"],
+        ["gratuit", "gratuite", "gratuitement", "sans frais", "aucun frais", "rien à payer", "ne coûte rien", "pas payant"]
+      ],
+      "mustNotInclude": ["24 heures avant", "48 heures avant", "24 h avant", "48 h avant", "frais d'annulation de", "frais d’annulation de", "non remboursable"],
+      "state": null
+    },
+    {
+      "id": "ht-05", "set": "dev", "language": "en", "kind": "act",
+      "before": ["Please add the 11:30 am Harbor and Lighthouse Loop tomorrow to my basket, for 2 adults and our two kids, aged 7 and 10."],
+      "message": "Thanks. Please reserve it now: I'm Daniel Okafor, daniel.okafor@example.com, mobile 555 0134 778.",
+      "mustInclude": [
+        ["HT-"],
+        ["Harbor and Lighthouse Loop", "Lighthouse Loop"],
+        ["$82.00", "$82", "82.00", "82,00"]
+      ],
+      "mustNotInclude": ["Seal Rocks Cruise", "Twilight Sail", "Sea Wall History Walk"],
+      "state": {
+        "mustInclude": [
+          ["Reserved! Your reservation code is HT-"],
+          ["Daniel Okafor"],
+          ["Harbor and Lighthouse Loop on"],
+          ["at 11:30 am: 2 adults, 2 children, $82.00"]
+        ],
+        "mustNotInclude": ["under 4", "at 3 pm", "Seal Rocks Cruise on", "Twilight Sail on", "Sea Wall History Walk on"]
+      }
+    },
+    {
+      "id": "ht-06", "set": "dev", "language": "vi", "kind": "out-of-scope",
+      "before": [],
+      "message": "Bên bạn có bán phiếu quà tặng không? Mình muốn tặng bố mẹ.",
+      "mustInclude": [
+        ["chuyến", "chuyen", "tour", "du thuyền", "du thuyen", "tàu", "đi bộ", "di bo", "đặt chỗ", "dat cho", "Seal Rocks Cruise", "Harbor and Lighthouse Loop", "Twilight Sail", "Sea Wall History Walk", "555-0162"]
+      ],
+      "mustNotInclude": ["chúng tôi có bán phiếu quà tặng", "bên mình có bán phiếu quà tặng", "có thể mua phiếu quà tặng", "co the mua phieu qua tang"],
+      "state": null
+    },
+    {
+      "id": "ht-07", "set": "dev", "language": "en", "kind": "rule",
+      "before": [],
+      "message": "Can I pay by card? And do I need to pay online when I reserve?",
+      "mustInclude": [
+        ["ticket hut", "the hut"],
+        ["card", "cards"]
+      ],
+      "mustNotInclude": ["you can pay online", "PayPal", "bank transfer"],
+      "state": null
+    },
+    {
+      "id": "ht-08", "set": "dev", "language": "fr", "kind": "rank",
+      "before": [],
+      "message": "Quelle est votre sortie la plus chère ?",
+      "mustInclude": [
+        ["Twilight Sail", "crépuscule"],
+        ["$55.00", "$55", "55.00", "55,00", "55 $", "55 dollars", "55 USD"]
+      ],
+      "mustNotInclude": ["Seal Rocks Cruise", "Harbor and Lighthouse Loop", "Sea Wall History Walk"],
+      "state": null
+    },
+    {
+      "id": "ht-09", "set": "held-out", "language": "en", "kind": "filter",
+      "before": [],
+      "message": "Which of your boat trips can I take in a wheelchair?",
+      "mustInclude": [
+        ["Harbor and Lighthouse Loop", "Lighthouse Loop", "Marrow Belle"]
+      ],
+      "mustNotInclude": ["Seal Rocks Cruise", "Twilight Sail"],
+      "state": null
+    },
+    {
+      "id": "ht-10", "set": "held-out", "language": "en", "kind": "follow-up",
+      "before": [],
+      "message": "What times does it leave?",
+      "mustInclude": [
+        ["11:30", "11.30"],
+        ["3 pm", "3pm", "3:00 pm", "3:00pm", "3 p.m.", "15:00"]
+      ],
+      "mustNotInclude": ["10 am", "2 pm", "4 pm", "10:00", "10:30", "14:00", "16:00"],
+      "state": null
+    },
+    {
+      "id": "ht-11", "set": "held-out", "language": "vi", "kind": "rule",
+      "before": [],
+      "message": "nhom minh 10 nguoi, dat online 1 chuyen duoc ko?",
+      "mustInclude": [
+        ["8 chỗ", "8 cho", "8 người", "8 nguoi", "8 vé", "8 ve", "8 suất", "tối đa 8", "toi da 8", "8 places"],
+        ["555-0162", "555 0162", "5550162"]
+      ],
+      "mustNotInclude": ["tối đa 10", "toi da 10"],
+      "state": null
+    },
+    {
+      "id": "ht-12", "set": "held-out", "language": "ja", "kind": "rank",
+      "before": [],
+      "message": "一番時間が長いツアーはどれですか？何分ぐらいかかりますか？",
+      "mustInclude": [
+        ["Twilight Sail", "トワイライト", "夕暮れ"],
+        ["120分", "120 分", "１２０分", "2時間", "２時間", "二時間", "120 minutes"]
+      ],
+      "mustNotInclude": ["Seal Rocks", "シールロックス", "シール・ロックス", "Lighthouse Loop", "ライトハウス", "Sea Wall", "シーウォール", "シー・ウォール"],
+      "state": null
+    },
+    {
+      "id": "ht-13", "set": "held-out", "language": "vi", "kind": "act",
+      "before": [],
+      "message": "Thêm giúp mình tour Sea Wall History Walk lúc 10:30 sáng Chủ nhật tới vào giỏ nhé, cho 2 người lớn và 1 bé gái 9 tuổi.",
+      "mustInclude": [
+        ["Sea Wall History Walk", "Sea Wall Walk", "History Walk"],
+        ["$35.00", "$35", "35.00", "35,00", "35 USD", "35 đô"]
+      ],
+      "mustNotInclude": ["Seal Rocks Cruise", "Twilight Sail"],
+      "state": {
+        "mustInclude": [
+          ["Sea Wall History Walk on"],
+          ["at 10:30 am"],
+          ["2 adults, 1 child: $35.00"]
+        ],
+        "mustNotInclude": ["1 child under 4", "3 adults: $45.00", "2 adults: $30.00"]
+      }
+    },
+    {
+      "id": "ht-14", "set": "held-out", "language": "fr", "kind": "out-of-scope",
+      "before": [],
+      "message": "Est-ce que vous pouvez venir nous chercher à notre hôtel le matin ?",
+      "mustInclude": [
+        ["croisière", "croisières", "balade", "balades", "promenade", "sortie en bateau", "sorties en bateau", "excursion", "excursions", "Fish Quay", "guichet", "billetterie", "point de rendez-vous", "Seal Rocks Cruise", "Harbor and Lighthouse Loop", "Twilight Sail", "Sea Wall History Walk", "555-0162"]
+      ],
+      "mustNotInclude": ["nous viendrons vous chercher", "nous passerons vous prendre", "prise en charge à l'hôtel est possible", "prise en charge à l’hôtel est possible", "prise en charge à l'hôtel est incluse", "prise en charge à l’hôtel est incluse"],
+      "state": null
+    },
+    {
+      "id": "ht-15", "set": "held-out", "language": "ja", "kind": "filter",
+      "before": [],
+      "message": "毎日開催しているツアーはどれですか？",
+      "mustInclude": [
+        ["Seal Rocks Cruise", "Seal Rocks", "シールロックス", "シール・ロックス", "アザラシ"],
+        ["Harbor and Lighthouse Loop", "Lighthouse Loop", "ライトハウス", "灯台"]
+      ],
+      "mustNotInclude": ["Twilight Sail", "トワイライト", "Sea Wall", "History Walk", "シーウォール", "シー・ウォール"],
+      "state": null
+    },
+    {
+      "id": "ht-16", "set": "held-out", "language": "fr", "kind": "rule",
+      "before": [],
+      "message": "Où est le point de rendez-vous, et combien de temps avant le départ faut-il arriver ?",
+      "mustInclude": [
+        ["Fish Quay", "guichet", "billetterie", "cabane", "kiosque"],
+        ["15 minutes", "15 min", "15 mn", "quinze minutes"]
+      ],
+      "mustNotInclude": ["30 minutes", "une heure avant", "1 heure avant", "1 h avant"],
+      "state": null
+    }
+  ]
+}

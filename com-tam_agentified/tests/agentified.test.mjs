@@ -10,6 +10,7 @@ import { AgentNetwork, validateNetwork } from "../runtime/kernel.js";
 import { buildToolTable, dispatchToolCall, runAgent } from "../runtime/runner.js";
 import { TraceBus } from "../runtime/trace.js";
 // The site's data and helpers touch no DOM when they load, so they can load first.
+import { PageState } from "../js/page-state.js";
 import { Prices } from "../js/prices.js";
 import { RestaurantData } from "../js/restaurant-data.js";
 import { VietnamTime } from "../js/vietnam-time.js";
@@ -1101,16 +1102,22 @@ class AgentifiedSiteTest {
   }
 
   /**
-   * The chat panel keeps the methods site.js calls, and the page answers no question by
-   * itself: each suggestion only sends its words to the assistant.
+   * The chat panel and its live bubble keep the methods site.js calls, and the page
+   * answers no question by itself: each suggestion only sends its words to the assistant.
    */
   static async testEveryAnswerComesFromTheAssistant() {
     const { ChatPanel } = await import("../chat-panel.js");
-    for (const name of ["start", "open", "close", "toggleSettings", "showAi", "chatReady", "watchTurns", "typed"]) {
+    const { ChatLive } = await import("../chat-live.js");
+    for (const name of ["start", "open", "close", "toggleSettings", "showAi", "chatReady"]) {
       assert.equal(typeof ChatPanel[name], "function", `ChatPanel.${name}`);
     }
-    for (const name of ["QUICK", "quickAnswer", "showAnswer", "tryKnown"]) {
-      assert.equal(ChatPanel[name], undefined, `ChatPanel.${name} answered questions without the assistant`);
+    for (const name of ["watchTurns", "typed"]) {
+      assert.equal(typeof ChatLive[name], "function", `ChatLive.${name}`);
+    }
+    for (const [label, chat] of [["ChatPanel", ChatPanel], ["ChatLive", ChatLive]]) {
+      for (const name of ["QUICK", "quickAnswer", "showAnswer", "tryKnown"]) {
+        assert.equal(chat[name], undefined, `${label}.${name} answered questions without the assistant`);
+      }
     }
     // The page's code now spans js/, so look where question-to-facts code would go.
     const { MenuPage } = await import("../js/menu-page.js");
@@ -1122,6 +1129,98 @@ class AgentifiedSiteTest {
     assert.doesNotMatch(html, /data-quick=/);
     const source = await readFile(new URL("../site.js", import.meta.url), "utf8");
     assert.doesNotMatch(source, /settle:/);
+  }
+
+  /**
+   * The fields of each menu record: the item's own fields, with its price as the page
+   * shows it.
+   */
+  static MENU_FIELDS = ["id", "name", "english", "price", "category", "description", "dietary", "spicy", "allergens"];
+
+  /**
+   * The words of a question that filters or ranks the menu: those of the records'
+   * category, dietary and allergens values, such as "drink", "vegan" or "fish", and
+   * "spicy", "not", "without", "with", "cheapest", "dearest" and "lists". The lists the
+   * page used to publish had such names: "notSpicy (không cay)", "withoutFishSauce" and
+   * "dishLists" among them.
+   *
+   * :return: The words, in lower case.
+   */
+  static questionWords() {
+    const words = new Set(["spicy", "not", "without", "with", "cheapest", "dearest", "lists"]);
+    for (const item of RestaurantData.MENU) {
+      for (const word of `${item.category} ${item.dietary} ${item.allergens}`.toLowerCase().match(/\p{L}{3,}/gu) || []) {
+        words.add(word);
+      }
+    }
+    return words;
+  }
+
+  /**
+   * Find what a published state holds for a question rather than for the restaurant: a
+   * key named with a question's word, or a menu item named outside its own record and
+   * the visitor's order, as a list of dishes would.
+   *
+   * :param value: The state, or a part of it.
+   * :param path: The part's path in the state, such as "hours.open".
+   * :param found: Receives one line for each problem.
+   * :return: found.
+   */
+  static questionLists(value, path = "", found = []) {
+    // The menu's records are checked field by field, and the order names what was ordered.
+    if (["menu", "cart", "latestOrder"].includes(path)) {
+      return found;
+    }
+    if (typeof value === "string") {
+      for (const item of RestaurantData.MENU) {
+        if (value === item.id || value.includes(item.name) || value.includes(item.english)) {
+          found.push(`${path} names ${item.name}`);
+        }
+      }
+    } else if (Array.isArray(value)) {
+      value.forEach((part, index) => AgentifiedSiteTest.questionLists(part, `${path}[${index}]`, found));
+    } else if (value !== null && typeof value === "object") {
+      const words = AgentifiedSiteTest.questionWords();
+      for (const [key, part] of Object.entries(value)) {
+        const where = path ? `${path}.${key}` : key;
+        const named = key.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2").toLowerCase().match(/\p{L}+/gu) || [];
+        if (named.some((word) => words.has(word) || words.has(word.replace(/s$/, "")))) {
+          found.push(`${where} is named after a question`);
+        }
+        AgentifiedSiteTest.questionLists(part, where, found);
+      }
+    }
+    return found;
+  }
+
+  /**
+   * The site publishes its menu as one record per item, with the item's fields, in what
+   * get_restaurant_state returns and in the facts NoKey reads ahead. Neither holds a list
+   * named after a visitor's question: whoever reads the menu filters the records.
+   */
+  static async testMenuIsOneRecordPerItem() {
+    // The check finds lists such as those the page published before.
+    const before = {dishLists: {"notSpicy (không cay)": ["Cơm tấm sườn"]}, cheapest: "Trà đá"};
+    assert.deepEqual(AgentifiedSiteTest.questionLists(before), [
+      "dishLists is named after a question",
+      "dishLists.notSpicy (không cay) is named after a question",
+      "dishLists.notSpicy (không cay)[0] names Cơm tấm sườn",
+      "cheapest is named after a question",
+      "cheapest names Trà đá",
+    ]);
+    const registry = await AgentifiedSiteTest.registry();
+    const published = [
+      ["get_restaurant_state", await AgentifiedSiteTest.readState(registry)],
+      ["the read-ahead facts", PageState.staticFacts(document)],
+    ];
+    for (const [where, state] of published) {
+      // One record per item, in menu order, each with the item's own fields.
+      assert.deepEqual(state.menu, RestaurantData.MENU.map((item) => ({...item, price: Prices.money(item.price)})), `${where}: menu`);
+      for (const record of state.menu) {
+        assert.deepEqual(Object.keys(record).sort(), [...AgentifiedSiteTest.MENU_FIELDS].sort(), `${where}: ${record.id}`);
+      }
+      assert.deepEqual(AgentifiedSiteTest.questionLists(state), [], where);
+    }
   }
 
   /**
@@ -1175,5 +1274,6 @@ test("an approved irreversible call stores the record", AgentifiedSiteTest.testA
 test("the bill is split by person and adds up to the total", AgentifiedSiteTest.testGroupSplit);
 test("the chat asks for a key only when the site needs one from the visitor", AgentifiedSiteTest.testNeedsKey);
 test("every answer comes from the assistant; the page answers no question itself", AgentifiedSiteTest.testEveryAnswerComesFromTheAssistant);
+test("the menu is one record per item with its fields, and no list is named after a question", AgentifiedSiteTest.testMenuIsOneRecordPerItem);
 test("a changed order says it is not placed yet", AgentifiedSiteTest.testChangedOrderIsNotPlaced);
 test("the live line names what each of the assistant's tools does", AgentifiedSiteTest.testLiveStepsNameEachTool);

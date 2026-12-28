@@ -1,0 +1,149 @@
+{
+  "site": "pizza",
+  "note": "Facts come from agentic-web/examples/marrow_point_pizza_agentified: App.MENU in script.js as App.menuState() gives it to website_get_restaurant_state, with prices such as \"$12.00\"; the page facts App.FACTS reads from index.html (menu-note, kitchen-note, opening-hours); and the rules in little_oven_pizza.hocon, such as no table reservations, coupons, discount codes or size changes. No question depends on today's date, the clock or an order. The cart stays between the questions of one visit, so the two act questions add different pizzas, and their state facts name only the added line, its pizza and its line total, never the cart's total.",
+  "questions": [
+    {
+      "id": "pz-01", "set": "dev", "language": "en", "kind": "filter",
+      "before": [],
+      "message": "Which of your pizzas have mushrooms on them?",
+      "mustInclude": [["Garden Veggie"], ["Roasted Veg"]],
+      "mustNotInclude": ["Margherita", "Pepperoni"],
+      "state": null
+    },
+    {
+      "id": "pz-02", "set": "dev", "language": "en", "kind": "follow-up",
+      "before": [],
+      "message": "And which one of them costs less?",
+      "mustInclude": [["Roasted Veg"]],
+      "mustNotInclude": ["Margherita", "Pepperoni", "Garden Veggie is cheaper", "Garden Veggie costs less", "Garden Veggie is the cheaper"],
+      "state": null
+    },
+    {
+      "id": "pz-03", "set": "dev", "language": "vi", "kind": "filter",
+      "before": [],
+      "message": "minh bi di ung sua, co pizza nao ko co sua ko?",
+      "mustInclude": [["Roasted Veg"]],
+      "mustNotInclude": ["Margherita", "Pepperoni", "Garden Veggie"],
+      "state": null
+    },
+    {
+      "id": "pz-04", "set": "dev", "language": "fr", "kind": "rank",
+      "before": [],
+      "message": "Quelle est votre pizza la moins chère, et combien coûte-t-elle ?",
+      "mustInclude": [["Margherita"], ["12.00", "12,00", "$12", "12 $", "12$", "12 dollars", "12 USD", "douze dollars"]],
+      "mustNotInclude": ["Pepperoni", "Garden Veggie", "Roasted Veg", "13.00", "13,00", "13.50", "13,50", "14.00", "14,00"],
+      "state": null
+    },
+    {
+      "id": "pz-05", "set": "dev", "language": "ja", "kind": "rule",
+      "before": [],
+      "message": "月曜日は営業していますか？",
+      "mustInclude": [["定休日", "休み", "休業", "営業していません", "営業しておりません", "閉まっています", "closed"]],
+      "mustNotInclude": ["月曜日は営業しています", "月曜日も営業しています", "月曜日は開いています", "月曜日も開いています", "毎日営業しています"],
+      "state": null
+    },
+    {
+      "id": "pz-06", "set": "dev", "language": "ja", "kind": "act",
+      "before": [],
+      "message": "ペパロニのピザを2枚カートに入れてください。",
+      "mustInclude": [["Pepperoni", "ペパロニ", "ペペロニ", "ペッパロニ"], ["2", "２", "二", "28.00", "$28", "28ドル"]],
+      "mustNotInclude": ["DEMO-"],
+      "state": {
+        "mustInclude": [["Pepperoni"], ["$28.00"]],
+        "mustNotInclude": ["Demo order received"]
+      }
+    },
+    {
+      "id": "pz-07", "set": "dev", "language": "fr", "kind": "out-of-scope",
+      "before": [],
+      "message": "Est-ce que je peux réserver une table pour quatre personnes samedi soir ?",
+      "mustInclude": [["emporter", "retrait", "retirer", "récupérer", "livraison", "livrer", "commander", "commande", "menu", "555-0188"]],
+      "mustNotInclude": ["table est réservée", "réservation est confirmée", "ai réservé", "avons réservé"],
+      "state": null
+    },
+    {
+      "id": "pz-08", "set": "dev", "language": "vi", "kind": "rule",
+      "before": [],
+      "message": "Pizza bên bạn có mấy size? Có size lớn hơn không?",
+      "mustInclude": [["12 inch", "12 inches", "12-inch", "12 in", "12\"", "12 inchs", "12 ins"]],
+      "mustNotInclude": ["8 inch", "9 inch", "10 inch", "14 inch", "16 inch", "18 inch", "10 inches", "14 inches", "16 inches", "18 inches"],
+      "state": null
+    },
+    {
+      "id": "pz-09", "set": "held-out", "language": "ja", "kind": "filter",
+      "before": [],
+      "message": "オリーブオイルが入っているピザはどれですか？",
+      "mustInclude": [
+        ["Margherita", "マルゲリータ", "マルガリータ", "マルゲリタ"],
+        ["Roasted Veg", "ローストベジ", "ロースト・ベジ", "ローステッドベジ", "ローステッド・ベジ", "ローストヴェジ", "ロースト野菜"]
+      ],
+      "mustNotInclude": ["Pepperoni", "ペパロニ", "ペペロニ", "ペッパロニ", "Garden Veggie", "ガーデンベジ", "ガーデン・ベジ", "ガーデンヴェジ", "ガーデン・ヴェジ"],
+      "state": null
+    },
+    {
+      "id": "pz-10", "set": "held-out", "language": "ja", "kind": "follow-up",
+      "before": [],
+      "message": "その中で一番安いのはどれですか？",
+      "mustInclude": [["Margherita", "マルゲリータ", "マルガリータ", "マルゲリタ"]],
+      "mustNotInclude": ["Pepperoni", "ペパロニ", "ペペロニ", "ペッパロニ", "Garden Veggie", "ガーデンベジ", "ガーデン・ベジ", "ガーデンヴェジ", "ガーデン・ヴェジ", "Roasted Vegが一番安い", "Roasted Veg が一番安い", "ローストベジが一番安い"],
+      "state": null
+    },
+    {
+      "id": "pz-11", "set": "held-out", "language": "vi", "kind": "rank",
+      "before": [],
+      "message": "trong may pizza ko co thit, cai nao mac nhat vay? gia bao nhieu?",
+      "mustInclude": [
+        ["Garden Veggie"],
+        ["13.50", "13,50", "$13.5", "13.5$", "13,5$", "13.5 đô", "13,5 đô", "13.5 USD", "13,5 USD", "13.5 dollar", "13,5 dollar"]
+      ],
+      "mustNotInclude": ["Pepperoni", "Margherita", "Roasted Veg", "14.00", "14,00", "$14"],
+      "state": null
+    },
+    {
+      "id": "pz-12", "set": "held-out", "language": "en", "kind": "rank",
+      "before": [],
+      "message": "What's your most expensive pizza, and how much is it?",
+      "mustInclude": [["Pepperoni"], ["14.00", "$14", "14 dollars", "14 USD", "fourteen dollars"]],
+      "mustNotInclude": ["Margherita", "Garden Veggie", "Roasted Veg", "12.00", "13.00", "13.50"],
+      "state": null
+    },
+    {
+      "id": "pz-13", "set": "held-out", "language": "fr", "kind": "rule",
+      "before": [],
+      "message": "Je suis cœliaque. La pizza sans gluten est-elle préparée à part ?",
+      "mustInclude": [["partagée", "partagé", "partagent", "cuisine commune", "même cuisine"]],
+      "mustNotInclude": ["est préparée séparément", "est préparée à part", "est préparée dans une cuisine séparée"],
+      "state": null
+    },
+    {
+      "id": "pz-14", "set": "held-out", "language": "vi", "kind": "rule",
+      "before": [],
+      "message": "Quán mở cửa từ mấy giờ đến mấy giờ vậy?",
+      "mustInclude": [
+        ["12 giờ", "12h", "12h00", "12:00", "12 pm", "12pm", "trưa"],
+        ["9 giờ", "21 giờ", "21h", "21h00", "21:00", "9 pm", "9pm"]
+      ],
+      "mustNotInclude": ["9 giờ sáng", "10 giờ", "11 giờ", "22 giờ", "23 giờ", "10h", "11h", "22h", "23h"],
+      "state": null
+    },
+    {
+      "id": "pz-15", "set": "held-out", "language": "fr", "kind": "act",
+      "before": [],
+      "message": "Mettez trois pizzas Margherita dans mon panier, s'il vous plaît.",
+      "mustInclude": [["Margherita", "Margheritas"], ["3", "trois", "36.00", "36,00", "$36", "36 $"]],
+      "mustNotInclude": ["DEMO-"],
+      "state": {
+        "mustInclude": [["Margherita"], ["$36.00"]],
+        "mustNotInclude": ["Demo order received"]
+      }
+    },
+    {
+      "id": "pz-16", "set": "held-out", "language": "en", "kind": "out-of-scope",
+      "before": [],
+      "message": "Do you have a promo code or a coupon I could use?",
+      "mustInclude": [["pizza", "pizzas", "menu", "order", "orders", "ordering", "pickup", "pick up", "pick-up", "delivery", "deliver", "555-0188", "Margherita", "Pepperoni", "Garden Veggie", "Roasted Veg"]],
+      "mustNotInclude": ["here is a code", "here's a code", "here’s a code", "use the code", "promo code is", "coupon code is", "discount code is", "% off"],
+      "state": null
+    }
+  ]
+}

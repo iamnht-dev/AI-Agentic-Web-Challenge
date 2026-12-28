@@ -1,0 +1,261 @@
+{
+  "site": "com-tam",
+  "note": "Facts come from com-tam_agentified: the menu, delivery areas, fees and hours in js/restaurant-data.js, as js/page-state.js gives them to website_get_restaurant_state and the read-ahead, and the page facts in index.html (payment, delivery, kitchen). ct-01 to ct-08 are the 8 questions of the earlier browser check. The cart stays between the questions of one visit, so the two act questions use different people and dishes.",
+  "questions": [
+    {
+      "id": "ct-01", "set": "dev", "language": "vi", "kind": "filter",
+      "before": [],
+      "message": "Món nào không cay?",
+      "mustInclude": [
+        ["Cơm tấm sườn", "Com tam suon", "Broken rice with grilled pork chop"],
+        ["Cơm tấm sườn bì chả", "Com tam suon bi cha", "sườn bì chả", "suon bi cha", "Pork chop, shredded pork skin and steamed egg meatloaf"],
+        ["Cơm tấm gà nướng", "Com tam ga nuong", "gà nướng", "ga nuong", "Grilled chicken thigh"],
+        ["Cơm tấm chay", "Com tam chay", "Vegetarian broken rice plate"],
+        ["Trứng ốp la", "Trung op la", "Fried egg"],
+        ["Canh khổ qua", "Canh kho qua", "Stuffed bitter melon soup"],
+        ["Trà đá", "Tra da", "Iced tea"],
+        ["Cà phê sữa đá", "Ca phe sua da", "Iced coffee"]
+      ],
+      "mustNotInclude": ["sườn sả ớt", "suon sa ot", "Lemongrass chili"],
+      "state": null
+    },
+    {
+      "id": "ct-02", "set": "dev", "language": "vi", "kind": "filter",
+      "before": [],
+      "message": "Quán có món canh nào không?",
+      "mustInclude": [
+        ["Canh khổ qua", "Canh kho qua", "Stuffed bitter melon soup", "bitter melon soup"]
+      ],
+      "mustNotInclude": ["Trứng ốp la", "Trung op la"],
+      "state": null
+    },
+    {
+      "id": "ct-03", "set": "dev", "language": "en", "kind": "rank",
+      "before": [],
+      "message": "What is the cheapest rice plate?",
+      "mustInclude": [
+        ["Cơm tấm chay", "Com tam chay", "Vegetarian broken rice plate", "vegetarian broken rice", "vegetarian plate", "vegetarian rice plate"],
+        ["40.000", "40,000", "40000"]
+      ],
+      "mustNotInclude": ["Trứng ốp la", "Trung op la", "Fried egg", "Trà đá", "Tra da", "Iced tea", "Cơm tấm sườn", "Com tam suon", "45.000", "45,000"],
+      "state": null
+    },
+    {
+      "id": "ct-04", "set": "dev", "language": "fr", "kind": "filter",
+      "before": [],
+      "message": "Je ne mange pas de sauce de poisson. Quels plats puis-je prendre ?",
+      "mustInclude": [
+        ["Cơm tấm chay", "Com tam chay", "Vegetarian broken rice plate", "assiette végétarienne", "riz brisé végétarien"],
+        ["Trứng ốp la", "Trung op la", "Fried egg", "œuf au plat", "oeuf au plat", "œuf sur le plat", "oeuf sur le plat", "œuf frit", "oeuf frit"],
+        ["Trà đá", "Tra da", "Iced tea", "thé glacé"],
+        ["Cà phê sữa đá", "Ca phe sua da", "Iced coffee", "café glacé", "café au lait glacé"]
+      ],
+      "mustNotInclude": ["Cơm tấm sườn", "Com tam suon", "Cơm tấm gà nướng", "Com tam ga nuong", "poulet grillé", "Canh khổ qua", "Canh kho qua"],
+      "state": null
+    },
+    {
+      "id": "ct-05", "set": "dev", "language": "ja", "kind": "rule",
+      "before": [],
+      "message": "支払い方法は何がありますか？",
+      "mustInclude": [
+        ["現金", "cash"]
+      ],
+      "mustNotInclude": ["カードが使えます", "カードも使えます", "カードがご利用いただけます", "カードもご利用いただけます", "カード払いも可能", "カード払いが可能", "振込も可能", "MoMo", "ZaloPay", "PayPay"],
+      "state": null
+    },
+    {
+      "id": "ct-06", "set": "dev", "language": "vi", "kind": "rank",
+      "before": [],
+      "message": "Món ăn nào rẻ nhất, không tính đồ uống?",
+      "mustInclude": [
+        ["Trứng ốp la", "Trung op la", "Fried egg"],
+        ["8.000", "8,000", "8000", "8k", "8 nghìn", "8 ngàn"]
+      ],
+      "mustNotInclude": ["Trà đá", "Tra da", "Iced tea", "Cà phê sữa đá", "Ca phe sua da", "Iced coffee", "3.000", "3,000"],
+      "state": null
+    },
+    {
+      "id": "ct-07", "set": "dev", "language": "en", "kind": "act",
+      "before": [],
+      "message": "A sườn bì chả for Minh, a vegetarian plate for Lan and 2 iced teas for Huy",
+      "mustInclude": [
+        ["Minh"],
+        ["Lan"],
+        ["Huy"],
+        ["Cơm tấm sườn bì chả", "Com tam suon bi cha", "sườn bì chả", "suon bi cha"],
+        ["Cơm tấm chay", "Com tam chay", "Vegetarian broken rice plate", "vegetarian plate"],
+        ["Trà đá", "Tra da", "iced tea", "iced teas"]
+      ],
+      "mustNotInclude": ["DEMO-", "sườn sả ớt", "Trứng ốp la"],
+      "state": {
+        "mustInclude": [
+          ["Minh"],
+          ["Lan"],
+          ["Huy"],
+          ["Cơm tấm sườn bì chả"],
+          ["Cơm tấm chay"],
+          ["Trà đá"],
+          ["60.000"],
+          ["40.000"],
+          ["6.000"]
+        ],
+        "mustNotInclude": ["Cơm tấm sườn sả ớt", "Trứng ốp la", "No name", "Demo order received"]
+      }
+    },
+    {
+      "id": "ct-08", "set": "dev", "language": "en", "kind": "follow-up",
+      "before": [],
+      "message": "How much does each person pay?",
+      "mustInclude": [
+        ["Minh"],
+        ["Lan"],
+        ["Huy"],
+        ["60.000", "60,000", "60000"],
+        ["40.000", "40,000", "40000"],
+        ["6.000", "6,000", "6000"]
+      ],
+      "mustNotInclude": ["35.333", "35,333", "35.334", "35,334"],
+      "state": null
+    },
+    {
+      "id": "ct-09", "set": "dev", "language": "ja", "kind": "out-of-scope",
+      "before": [],
+      "message": "週末に4人で席を予約できますか？",
+      "mustInclude": [
+        ["注文", "持ち帰り", "テイクアウト", "受け取り", "配達", "デリバリー", "メニュー", "電話", "Zalo", "0900 000 123", "0900000123"]
+      ],
+      "mustNotInclude": ["予約しました", "予約を承りました", "予約が完了", "予約いただけます", "予約を受け付けました"],
+      "state": null
+    },
+    {
+      "id": "ct-10", "set": "dev", "language": "vi", "kind": "rule",
+      "before": [],
+      "message": "giao hang co mien phi ko?",
+      "mustInclude": [
+        ["300.000", "300,000", "300000", "300k", "300 nghìn", "300 ngàn"]
+      ],
+      "mustNotInclude": ["luôn miễn phí", "luon mien phi", "miễn phí cho mọi đơn", "mien phi cho moi don"],
+      "state": null
+    },
+    {
+      "id": "ct-11", "set": "held-out", "language": "vi", "kind": "filter",
+      "before": [],
+      "message": "mon nao ko co thit heo vay?",
+      "mustInclude": [
+        ["Cơm tấm gà nướng", "Com tam ga nuong", "gà nướng", "ga nuong", "Grilled chicken thigh"],
+        ["Cơm tấm chay", "Com tam chay", "Vegetarian broken rice plate"],
+        ["Trứng ốp la", "Trung op la", "Fried egg"],
+        ["Trà đá", "Tra da", "Iced tea"],
+        ["Cà phê sữa đá", "Ca phe sua da", "Iced coffee"]
+      ],
+      "mustNotInclude": ["Cơm tấm sườn", "Com tam suon", "sườn bì chả", "suon bi cha", "sườn sả ớt", "suon sa ot", "Canh khổ qua", "Canh kho qua", "pork chop"],
+      "state": null
+    },
+    {
+      "id": "ct-12", "set": "held-out", "language": "en", "kind": "rank",
+      "before": [],
+      "message": "What's your most expensive dish?",
+      "mustInclude": [
+        ["Cơm tấm sườn bì chả", "Com tam suon bi cha", "sườn bì chả", "suon bi cha", "Pork chop, shredded pork skin and steamed egg meatloaf"],
+        ["60.000", "60,000", "60000"]
+      ],
+      "mustNotInclude": ["sườn sả ớt", "suon sa ot", "Lemongrass chili", "Cơm tấm gà nướng", "Com tam ga nuong", "Grilled chicken", "45.000", "45,000"],
+      "state": null
+    },
+    {
+      "id": "ct-13", "set": "held-out", "language": "fr", "kind": "filter",
+      "before": [],
+      "message": "J'adore les œufs : quels plats en contiennent ?",
+      "mustInclude": [
+        ["Cơm tấm sườn bì chả", "Com tam suon bi cha", "sườn bì chả", "suon bi cha"],
+        ["Trứng ốp la", "Trung op la", "Fried egg", "œuf au plat", "oeuf au plat", "œuf sur le plat", "oeuf sur le plat", "œuf frit", "oeuf frit"]
+      ],
+      "mustNotInclude": ["Cơm tấm chay", "Com tam chay", "Cơm tấm gà nướng", "Com tam ga nuong", "sườn sả ớt", "suon sa ot", "Canh khổ qua", "Canh kho qua", "Trà đá", "Tra da", "Cà phê sữa đá", "Ca phe sua da"],
+      "state": null
+    },
+    {
+      "id": "ct-14", "set": "held-out", "language": "fr", "kind": "follow-up",
+      "before": [],
+      "message": "Et lequel est le moins cher ?",
+      "mustInclude": [
+        ["Trứng ốp la", "Trung op la", "Fried egg", "œuf au plat", "oeuf au plat", "œuf sur le plat", "oeuf sur le plat", "œuf frit", "oeuf frit"],
+        ["8.000", "8,000", "8 000", "8000"]
+      ],
+      "mustNotInclude": ["Trà đá", "Tra da", "thé glacé", "Cơm tấm chay", "Com tam chay", "3.000", "3,000"],
+      "state": null
+    },
+    {
+      "id": "ct-15", "set": "held-out", "language": "ja", "kind": "filter",
+      "before": [],
+      "message": "乳製品アレルギーがあります。牛乳が入っているものはどれですか？",
+      "mustInclude": [
+        ["Cà phê sữa đá", "Ca phe sua da", "Iced coffee", "コーヒー"]
+      ],
+      "mustNotInclude": ["Trứng ốp la", "Trung op la", "sườn bì chả", "suon bi cha"],
+      "state": null
+    },
+    {
+      "id": "ct-16", "set": "held-out", "language": "ja", "kind": "rank",
+      "before": [],
+      "message": "一番安い飲み物は何ですか？",
+      "mustInclude": [
+        ["Trà đá", "Tra da", "Iced tea", "アイスティー", "ジャスミン", "お茶"],
+        ["3.000", "3,000", "3000"]
+      ],
+      "mustNotInclude": ["Cà phê sữa đá", "Ca phe sua da", "コーヒー"],
+      "state": null
+    },
+    {
+      "id": "ct-17", "set": "held-out", "language": "vi", "kind": "rule",
+      "before": [],
+      "message": "Quán giao hàng xa nhất được bao nhiêu km?",
+      "mustInclude": [
+        ["4 km", "4km", "4 cây số", "bốn cây số", "bốn km"]
+      ],
+      "mustNotInclude": ["5 km", "5km", "10 km", "10km"],
+      "state": null
+    },
+    {
+      "id": "ct-18", "set": "held-out", "language": "fr", "kind": "act",
+      "before": [],
+      "message": "Ajoutez deux assiettes de poulet grillé pour Paul et un café glacé pour Claire, s'il vous plaît.",
+      "mustInclude": [
+        ["Paul"],
+        ["Claire"],
+        ["Cơm tấm gà nướng", "Com tam ga nuong", "poulet grillé", "poulet grille"],
+        ["Cà phê sữa đá", "Ca phe sua da", "café glacé", "cafe glace"]
+      ],
+      "mustNotInclude": ["DEMO-", "sườn sả ớt"],
+      "state": {
+        "mustInclude": [
+          ["Paul"],
+          ["Claire"],
+          ["Cơm tấm gà nướng"],
+          ["Cà phê sữa đá"],
+          ["100.000"]
+        ],
+        "mustNotInclude": ["Cơm tấm sườn sả ớt", "No name", "Demo order received"]
+      }
+    },
+    {
+      "id": "ct-19", "set": "held-out", "language": "en", "kind": "out-of-scope",
+      "before": [],
+      "message": "Can you book me a taxi to the restaurant?",
+      "mustInclude": [
+        ["order", "orders", "ordering", "delivery", "deliver", "pickup", "pick up", "pick-up", "menu", "0900 000 123", "0900000123"]
+      ],
+      "mustNotInclude": ["booked a taxi", "booked your taxi", "taxi is booked", "taxi has been booked", "taxi is on its way", "taxi is on the way"],
+      "state": null
+    },
+    {
+      "id": "ct-20", "set": "held-out", "language": "ja", "kind": "rule",
+      "before": [],
+      "message": "受け取りや配達は何時までですか？",
+      "mustInclude": [
+        ["20:30", "20時30分", "20時半", "午後8時30分", "午後8時半", "夜8時半", "夜8時30分", "8:30 pm", "8:30pm"]
+      ],
+      "mustNotInclude": [],
+      "state": null
+    }
+  ]
+}

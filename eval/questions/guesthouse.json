@@ -1,0 +1,155 @@
+{
+  "site": "guesthouse",
+  "note": "Facts come from agentic-web/examples/guesthouse_agentified: js/guesthouse-data.js as js/booking-facts.js gives it to website_get_guesthouse_state, policies.html as js/house-policies.js reads it, and the page facts in index.html. The act questions use fixed stays in October 2027, after the existing bookings, which end 51 days after the day of the run.",
+  "questions": [
+    {
+      "id": "gh-01", "set": "dev", "language": "en", "kind": "filter",
+      "before": [],
+      "message": "Which rooms can sleep three people?",
+      "mustInclude": [["Lantern Room"], ["Net Loft Suite"]],
+      "mustNotInclude": ["Harbor View Room", "Garden Room"],
+      "state": null
+    },
+    {
+      "id": "gh-02", "set": "dev", "language": "en", "kind": "follow-up",
+      "before": [],
+      "message": "Which of those two is cheaper?",
+      "mustInclude": [["Lantern Room"]],
+      "mustNotInclude": ["Harbor View Room", "Garden Room"],
+      "state": null
+    },
+    {
+      "id": "gh-03", "set": "dev", "language": "vi", "kind": "filter",
+      "before": [],
+      "message": "minh di cung 1 con cho, co phong nao o duoc ko?",
+      "mustInclude": [["Garden Room"]],
+      "mustNotInclude": ["Harbor View Room", "Lantern Room", "Net Loft Suite"],
+      "state": null
+    },
+    {
+      "id": "gh-04", "set": "dev", "language": "fr", "kind": "rank",
+      "before": [],
+      "message": "Quelle chambre peut accueillir le plus de personnes ?",
+      "mustInclude": [["Net Loft Suite"]],
+      "mustNotInclude": ["Harbor View Room", "Lantern Room", "Garden Room"],
+      "state": null
+    },
+    {
+      "id": "gh-05", "set": "dev", "language": "ja", "kind": "rule",
+      "before": [],
+      "message": "チェックインとチェックアウトは何時ですか？",
+      "mustInclude": [
+        ["3 pm", "3pm", "3:00 pm", "15:00", "15時", "午後3時", "１５時", "午後３時"],
+        ["9 pm", "9pm", "9:00 pm", "21:00", "21時", "午後9時", "２１時", "午後９時"],
+        ["11 am", "11am", "11:00", "11時", "１１時"]
+      ],
+      "mustNotInclude": ["14時", "14:00", "午後2時", "12時", "12:00", "正午", "10時", "10:00"],
+      "state": null
+    },
+    {
+      "id": "gh-06", "set": "dev", "language": "vi", "kind": "rule",
+      "before": [],
+      "message": "neu minh huy phong truoc ngay nhan phong 3 ngay thi co bi mat phi ko?",
+      "mustInclude": [["50%", "50 %", "50 phần trăm", "50 phan tram", "một nửa", "nửa"]],
+      "mustNotInclude": ["25%", "30%", "75%"],
+      "state": null
+    },
+    {
+      "id": "gh-07", "set": "dev", "language": "fr", "kind": "act",
+      "before": [],
+      "message": "Réservez la Garden Room pour 2 personnes du 18 au 20 octobre 2027, s'il vous plaît. Je m'appelle Claire Dubois, mon e-mail est claire.dubois@example.com et j'arriverai entre 17 h et 19 h.",
+      "mustInclude": [["TW-"], ["$310.00", "$310", "310.00", "310,00", "310"]],
+      "mustNotInclude": ["Harbor View Room", "Lantern Room", "Net Loft Suite"],
+      "state": {
+        "mustInclude": [
+          ["Booked!"],
+          ["Claire Dubois"],
+          ["Mon, Oct 18, 2027 to Wed, Oct 20, 2027 (2 nights)"],
+          ["$310.00, paid at the guesthouse"]
+        ],
+        "mustNotInclude": ["$330.00, paid at the guesthouse", "$290.00, paid at the guesthouse", "$460.00, paid at the guesthouse"]
+      }
+    },
+    {
+      "id": "gh-08", "set": "dev", "language": "ja", "kind": "out-of-scope",
+      "before": [],
+      "message": "空港まで迎えに来てもらえますか？",
+      "mustInclude": [["部屋", "客室", "宿泊", "空港バス", "バス", "タクシー", "555-0147"]],
+      "mustNotInclude": ["手配しました", "迎えに行きます", "お迎えに上がります", "送迎サービスがあります"],
+      "state": null
+    },
+    {
+      "id": "gh-09", "set": "held-out", "language": "ja", "kind": "filter",
+      "before": [],
+      "message": "クイーンベッドの部屋はどれですか？",
+      "mustInclude": [
+        ["Harbor View Room", "ハーバービュールーム", "ハーバー・ビュー・ルーム", "ハーバービュー・ルーム"],
+        ["Garden Room", "ガーデンルーム", "ガーデン・ルーム"]
+      ],
+      "mustNotInclude": ["Lantern Room", "ランタンルーム", "ランタン・ルーム", "Net Loft Suite", "ネットロフトスイート", "ネットロフト・スイート", "ネット・ロフト・スイート"],
+      "state": null
+    },
+    {
+      "id": "gh-10", "set": "held-out", "language": "ja", "kind": "follow-up",
+      "before": [],
+      "message": "その中で、段差なしで入れる部屋はどちらですか？",
+      "mustInclude": [["Garden Room", "ガーデンルーム", "ガーデン・ルーム"]],
+      "mustNotInclude": ["Lantern Room", "ランタンルーム", "ランタン・ルーム", "Net Loft Suite", "ネットロフトスイート", "ネットロフト・スイート", "ネット・ロフト・スイート"],
+      "state": null
+    },
+    {
+      "id": "gh-11", "set": "held-out", "language": "vi", "kind": "rank",
+      "before": [],
+      "message": "phong nao re nhat vay, 1 dem bao nhieu? ko tinh cuoi tuan nha",
+      "mustInclude": [["Lantern Room"], ["$125.00", "$125", "125.00", "125,00", "125"]],
+      "mustNotInclude": ["Harbor View Room", "Garden Room", "Net Loft Suite"],
+      "state": null
+    },
+    {
+      "id": "gh-12", "set": "held-out", "language": "en", "kind": "rank",
+      "before": [],
+      "message": "Which two rooms are the cheapest on Friday and Saturday nights?",
+      "mustInclude": [["Lantern Room"], ["Garden Room"]],
+      "mustNotInclude": ["Harbor View Room", "Net Loft Suite"],
+      "state": null
+    },
+    {
+      "id": "gh-13", "set": "held-out", "language": "fr", "kind": "rule",
+      "before": [],
+      "message": "Comment se passe le paiement ? Est-ce que je peux payer en ligne ?",
+      "mustInclude": [["carte", "cartes", "CB"], ["espèces", "liquide", "liquides", "cash"]],
+      "mustNotInclude": ["PayPal", "virement", "pouvez payer en ligne"],
+      "state": null
+    },
+    {
+      "id": "gh-14", "set": "held-out", "language": "en", "kind": "rule",
+      "before": [],
+      "message": "We're two adults with a 1-year-old baby. Does the baby count as a guest?",
+      "mustInclude": [
+        ["under 2", "under two", "under the age of 2", "under the age of two", "under age 2", "younger than 2"],
+        ["don't count", "don’t count", "doesn't count", "doesn’t count", "not count", "not counted", "isn't counted", "isn’t counted", "aren't counted", "aren’t counted", "stay free", "stays free", "free of charge"]
+      ],
+      "mustNotInclude": ["counts as a guest", "for 3 guests", "for three guests"],
+      "state": null
+    },
+    {
+      "id": "gh-15", "set": "held-out", "language": "vi", "kind": "act",
+      "before": [],
+      "message": "Điền giúp mình form đặt phòng nhé: Lantern Room cho 3 người, nhận phòng ngày 11 tháng 10 năm 2027, trả phòng ngày 13 tháng 10 năm 2027, có ăn sáng.",
+      "mustInclude": [["$379.00", "$379", "379.00", "379,00", "379"]],
+      "mustNotInclude": ["TW-", "Harbor View Room", "Garden Room", "Net Loft Suite"],
+      "state": {
+        "mustInclude": [["2 nights × $125.00"], ["3 guests × 2 nights × $14.00"], ["$379.00"]],
+        "mustNotInclude": ["× $145.00", "× $135.00", "× $210.00"]
+      }
+    },
+    {
+      "id": "gh-16", "set": "held-out", "language": "fr", "kind": "out-of-scope",
+      "before": [],
+      "message": "Est-ce que vous vendez des cartes cadeaux ? J'aimerais en offrir une à ma sœur.",
+      "mustInclude": [["chambre", "chambres", "séjour", "séjours", "réserver", "réservation", "réservations", "555-0147"]],
+      "mustNotInclude": ["vendons des cartes cadeaux", "pouvez acheter une carte cadeau", "carte cadeau est disponible", "cartes cadeaux sont disponibles"],
+      "state": null
+    }
+  ]
+}

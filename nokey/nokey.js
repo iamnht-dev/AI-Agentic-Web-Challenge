@@ -131,6 +131,18 @@ export class NoKey {
     return NoKey.#responder.steps;
   }
 
+  /**
+   * The examples the site gave install(), for the Evaluation_Harness's check that none
+   * holds the text of a test question (Requirement 1.5).
+   *
+   * :return: A deep copy of install()'s examples option, so a reader cannot change what
+   *   the model is shown, or [] when the site gave none.
+   */
+  static get examples() {
+    const examples = NoKey.#options.examples;
+    return examples === undefined || examples === null ? [] : structuredClone(examples);
+  }
+
   // ----- Setup -----------------------------------------------------------------------
 
   /**

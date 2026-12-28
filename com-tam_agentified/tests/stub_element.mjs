@@ -17,9 +17,14 @@ export class StubElement {
    */
   constructor(tag) {
     this.tag = tag;
+    // An element node, as page code tells elements from text with nodeType === 1.
+    this.nodeType = 1;
+    this.className = "";
     this.children = [];
     this.attributes = {};
     this.handlers = {};
+    // The handlers added for the capture phase, which run first.
+    this.capturing = new Set();
     this.dataset = {};
     this.style = {};
     this.textContent = "";
@@ -30,6 +35,24 @@ export class StubElement {
     this.validationMessage = "";
     this.elements = {};
     this.provided = new Map();
+  }
+
+  /**
+   * The element's classes, read from and written to className, as element.classList is.
+   *
+   * :return: An object with contains, add and remove.
+   */
+  get classList() {
+    const names = () => this.className.split(/\s+/).filter(Boolean);
+    return {
+      contains: (name) => names().includes(name),
+      add: (...added) => {
+        this.className = [...new Set([...names(), ...added])].join(" ");
+      },
+      remove: (...removed) => {
+        this.className = names().filter((name) => !removed.includes(name)).join(" ");
+      },
+    };
   }
 
   /**
@@ -117,30 +140,74 @@ export class StubElement {
    *
    * :param name: The event name, such as "click" or "submit".
    * :param handler: The handler function.
+   * :param options: true or {capture: true} for the capture phase. Other options, such
+   *   as passive, change nothing here.
    */
-  addEventListener(name, handler) {
+  addEventListener(name, handler, options = false) {
     if (!this.handlers[name]) {
       this.handlers[name] = [];
     }
     this.handlers[name].push(handler);
+    if (options === true || Boolean(options?.capture)) {
+      this.capturing.add(handler);
+    }
   }
 
   /**
-   * Call every handler recorded for an event, as a user action would.
+   * Call every handler recorded for an event, as a user action would. As on the element
+   * an event targets in a browser, the capture-phase handlers run first, each group in
+   * the order it was added, and stopImmediatePropagation() skips the handlers after the
+   * one that called it.
    *
    * :param name: The event name.
    * :param event: The event object to pass; preventDefault is added when missing.
    * :return: The number of handlers called.
    */
   dispatch(name, event = {}) {
-    const handlers = this.handlers[name] || [];
+    const recorded = this.handlers[name] || [];
+    const handlers = [
+      ...recorded.filter((handler) => this.capturing.has(handler)),
+      ...recorded.filter((handler) => !this.capturing.has(handler)),
+    ];
     if (!event.preventDefault) {
       event.preventDefault = StubElement.ignore;
     }
+    let stopped = false;
+    const stop = event.stopImmediatePropagation;
+    event.stopImmediatePropagation = () => {
+      stopped = true;
+      stop?.call(event);
+    };
+    let called = 0;
     for (const handler of handlers) {
+      if (stopped) {
+        break;
+      }
       handler(event);
+      called += 1;
     }
-    return handlers.length;
+    return called;
+  }
+
+  /**
+   * Fire an event object, such as new Event("input"), as element.dispatchEvent() does.
+   *
+   * :param event: The event. Its type names the handlers to call.
+   * :return: False when a handler cancelled a cancelable event, true otherwise.
+   */
+  dispatchEvent(event) {
+    this.dispatch(event.type, event);
+    return !event.defaultPrevented;
+  }
+
+  /**
+   * Click the element, as element.click() does: it fires "click", unless the element
+   * is disabled.
+   */
+  click() {
+    if (!this.disabled) {
+      this.dispatch("click", {type: "click", target: this});
+    }
   }
 
   /**
