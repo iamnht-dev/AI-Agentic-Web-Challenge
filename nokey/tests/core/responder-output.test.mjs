@@ -88,6 +88,56 @@ test("an engine failure says what failed and clears the cache plan, and a failed
   assert.deepEqual(looked.failures, []);
 });
 
+test("an engine that failed is replaced before anything runs on it again, in the same request and for the next", async () => {
+  // A stub engine per start. One whose WebAssembly aborted fails or hangs on every later
+  // call, so after a failure no generation may run on it.
+  const restarts = [];
+  const fresh = () => {
+    let current = {name: "engine 1", interruptGenerate() {}};
+    return {
+      engine: () => current,
+      restart: async () => {
+        restarts.push(current.name);
+        current = {name: `engine ${restarts.length + 1}`, interruptGenerate() {}};
+        return current;
+      },
+    };
+  };
+  const on = (model, ran) => ({generate: (engine, ...rest) => {
+    ran.push(engine.name);
+    return model.generate(engine, ...rest);
+  }});
+  const aborted = "GrammarMatcherInitError: Failed to initialize the grammar matcher: Aborted().";
+  // The lookup grammar aborts the engine: the request goes on without the lookup, on a new engine.
+  const ran = [];
+  const model = scripted(new Error(aborted), reply("Xin chào!"));
+  const looked = make(menuSession(), on(model, ran), fresh());
+  assert.equal(pieces(await ask(looked, request({role: "user", content: "Xin chào"}))).join(""), "Xin chào!");
+  assert.deepEqual(ran, ["engine 1", "engine 2"]);
+  assert.deepEqual(model.runs.map((run) => offersLookup(run.schema)), [true, false]);
+  assert.deepEqual(looked.responder.steps.map((step) => [step.kind, step.guard, step.restarted ?? false]), [["error", "lookup-grammar", true], ["reply", null, false]]);
+  assert.deepEqual(looked.failures, []);
+  // Any other failure: the visitor reads it, and the next request runs on the new engine.
+  restarts.length = 0;
+  const after = [];
+  const failing = make(new Session(), on(scripted(new Error("Aborted()"), reply("Chào bạn!")), after), fresh());
+  assert.equal(pieces(await ask(failing, request({role: "user", content: "Xin chào"}))).join(""), "The on-device model failed: Aborted()");
+  assert.equal(pieces(await ask(failing, request({role: "user", content: "Bạn là ai?"}))).join(""), "Chào bạn!");
+  assert.deepEqual(after, ["engine 1", "engine 2"]);
+  assert.deepEqual(restarts, ["engine 1"]);
+  // When no engine can start, the failure is sent, and nothing runs on the failed one.
+  const none = [];
+  const broken = make(menuSession(), on(scripted(new Error(aborted), reply("Xin chào!")), none), {
+    engine: () => ({name: "engine 1", interruptGenerate() {}}),
+    restart: async () => {
+      throw new Error("GPU out of memory");
+    },
+  });
+  assert.equal(pieces(await ask(broken, request({role: "user", content: "Xin chào"}))).join(""), `The on-device model failed: ${aborted}`);
+  assert.deepEqual(none, ["engine 1"]);
+  assert.equal(broken.responder.steps[0].restartError, "GPU out of memory");
+});
+
 test("a new chat during a turn stops the generation and sends nothing more", async () => {
   const controller = new AbortController();
   let interrupted = 0;

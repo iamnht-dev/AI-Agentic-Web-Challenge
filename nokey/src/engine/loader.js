@@ -91,13 +91,34 @@ export class Loader {
   }
 
   /**
-   * Stop an engine and free the GPU memory its model holds.
+   * The most milliseconds unload() waits for an engine to unload.
+   */
+  static UNLOAD_MS = 5000;
+
+  /**
+   * Stop an engine and free the GPU memory its model holds, then end its worker when it
+   * runs in one. An engine that failed may never answer, as one whose WebAssembly
+   * aborted, so the wait for it to unload is at most ms.
    *
    * :param engine: The engine, or null when none runs.
+   * :param ms: The most milliseconds to wait for the engine to unload.
+   * :return: A promise that settles once the engine is stopped, after ms at most.
    */
-  static async unload(engine) {
-    if (engine) {
-      await engine.unload().catch(() => {});
+  static async unload(engine, ms = Loader.UNLOAD_MS) {
+    if (!engine) {
+      return;
+    }
+    let timer = null;
+    const late = new Promise((resolve) => {
+      timer = setTimeout(resolve, ms);
+    });
+    const unloaded = Promise.resolve().then(() => engine.unload()).catch(() => {});
+    await Promise.race([unloaded, late]);
+    clearTimeout(timer);
+    try {
+      engine.worker?.terminate?.();
+    } catch {
+      // The worker has already ended.
     }
   }
 

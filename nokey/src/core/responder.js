@@ -39,11 +39,15 @@ export class Responder {
    *   Responder.sleep(), unless a test gives another.
    * :param hidden: Tells whether the page is hidden: Responder.hidden(), unless a test
    *   gives another. A hidden page gets the reply's pieces with no pause.
+   * :param restart: Replaces the engine after a generation failed on it, as AnswerLoop
+   *   does: a function that gives a promise of the new engine, which engine() then
+   *   gives. Without it, generations go on with the same engine.
    */
   constructor({session, engine, model, notReady, readyText, failed = () => {}, status = Status,
-    generate = Generator.generate, sleep = Responder.sleep, hidden = Responder.hidden}) {
+    generate = Generator.generate, sleep = Responder.sleep, hidden = Responder.hidden, restart = null}) {
     this.session = session;
     this.engine = engine;
+    this.restart = restart;
     this.model = model;
     this.notReady = notReady;
     this.readyText = readyText;
@@ -282,8 +286,8 @@ export class Responder {
    * reply in pieces. Progress events tell the page what happens: "reading" first, the
    * model's plan and next step as it writes, "tool" with nokey_lookup for each lookup,
    * "checking" before each reply's check, and "done" at the end. None carries reply
-   * text. When the engine fails, the visitor reads what failed and the cache plan is
-   * cleared.
+   * text. When the engine fails, the visitor reads what failed, the cache plan is
+   * cleared, and the next request runs on the new engine that restart gave.
    *
    * :param context: The request, from contextOf().
    * :param output: Where the events go, from output().
@@ -295,7 +299,8 @@ export class Responder {
     const model = `nokey/${MODELS[this.model()]?.label ?? this.model()}`;
     this.serial += 1;
     const id = `nokey-${Date.now()}-${this.serial}`;
-    const stop = () => engine?.interruptGenerate?.();
+    // The engine in use when the request stops, which a restart may have replaced.
+    const stop = () => this.engine()?.interruptGenerate?.();
     signal?.addEventListener("abort", stop, {once: true});
     const stopped = () => signal?.aborted === true || output.cancelled === true;
     let last = null;
@@ -318,6 +323,7 @@ export class Responder {
       progress: progress,
       record: (step) => this.record(step),
       stopped: stopped,
+      restart: this.restart,
     });
     let outcome = null;
     let failure = null;

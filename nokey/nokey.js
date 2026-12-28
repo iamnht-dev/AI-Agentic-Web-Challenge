@@ -90,6 +90,7 @@ export class NoKey {
     failed: (message) => {
       NoKey.#error = message;
     },
+    restart: () => NoKey.#restart(),
   });
   static #router = null;
 
@@ -310,14 +311,15 @@ export class NoKey {
   /**
    * Load the model once.
    *
+   * :param warm: False to leave out the warmup once the model is loaded.
    * :return: A promise of the engine.
    */
-  static #ready() {
+  static #ready(warm = true) {
     if (NoKey.#engine) {
       return Promise.resolve(NoKey.#engine);
     }
     if (!NoKey.#loading) {
-      NoKey.#loading = NoKey.#load().catch((error) => {
+      NoKey.#loading = NoKey.#load(warm).catch((error) => {
         NoKey.#loading = null;
         throw error;
       });
@@ -329,9 +331,10 @@ export class NoKey {
    * Download the model if needed, and start the engine in a worker. Only call it once
    * the model is cached or the visitor has chosen it.
    *
+   * :param warm: False to leave out the warmup once the model is loaded.
    * :return: A promise of the engine.
    */
-  static async #load() {
+  static async #load(warm = true) {
     NoKey.#percent = 0;
     Panel.ui.turnOn.hidden = true;
     Panel.ui.offer.hidden = true;
@@ -350,7 +353,9 @@ export class NoKey {
       });
       NoKey.#engine = engine;
       Status.setState("ready", NoKey.#readyText());
-      NoKey.#warm();
+      if (warm) {
+        NoKey.#warm();
+      }
       return engine;
     } catch (error) {
       NoKey.#error = error.message;
@@ -388,6 +393,22 @@ export class NoKey {
     NoKey.#speed = measured.speed;
     Panel.showAdvice(measured.lighter, NoKey.#model, (id) => NoKey.switchModel(id));
     NoKey.renderSettings();
+  }
+
+  /**
+   * Replace the engine after a generation failed on it: one whose WebAssembly aborted,
+   * as WebLLM's grammar engine does when it runs out of memory, fails or hangs on every
+   * later call. The model starts again from the browser's cache, with no warmup, since
+   * the conversation's next generation reads it all again.
+   *
+   * :return: A promise of the new engine.
+   */
+  static async #restart() {
+    const engine = NoKey.#engine;
+    NoKey.#engine = null;
+    NoKey.#loading = null;
+    await Loader.unload(engine);
+    return NoKey.#ready(false);
   }
 
   /**

@@ -32,7 +32,8 @@ import { Guards } from "./guards.js";
  * A request runs at most MAX_GENERATIONS generations, the fallback sentence and any
  * that failed included, so a guard asks again only while one is left. When the
  * grammar with nokey_lookup fails, as one that does not compile would, the request
- * goes on without the lookup; any other error is the engine's, for the caller.
+ * goes on without the lookup; any other error is the engine's, for the caller. Either
+ * way, the engine is replaced first, when the loop has a restart function.
  */
 export class AnswerLoop {
   /**
@@ -60,8 +61,10 @@ export class AnswerLoop {
    * :param record: Receives each generation's step, for NoKey.steps. The loop adds to
    *   the step after it is recorded, until the step's answer is settled.
    * :param stopped: Tells whether the request was aborted or its response cancelled.
+   * :param restart: Replaces the engine after a generation failed on it: a function that
+   *   gives a promise of a new engine. Without it, generations go on with the same one.
    */
-  constructor({session, engine, generate, context, progress, record, stopped}) {
+  constructor({session, engine, generate, context, progress, record, stopped, restart = null}) {
     this.session = session;
     this.engine = engine;
     this.generate = generate;
@@ -69,6 +72,7 @@ export class AnswerLoop {
     this.progress = progress;
     this.record = record;
     this.stopped = stopped;
+    this.restart = restart;
 
     /**
      * The conversation the next generation reads, the site tools its grammar offers,
@@ -160,7 +164,8 @@ export class AnswerLoop {
    * :return: A promise of {result, answer, entry}: the generator's result, the answer
    *   AnswerReader.read() gives, and the recorded step; AGAIN after a failed lookup
    *   grammar; or null when the request stopped.
-   * :raises: The generation's error, when the grammar has no lookup.
+   * :raises: The generation's error, when the grammar has no lookup or no new engine
+   *   could start.
    */
   async generation(schema, lookup) {
     const sent = this.sent;
@@ -176,7 +181,11 @@ export class AnswerLoop {
       if (this.stopped()) {
         return null;
       }
-      if (!lookup) {
+      const usable = await this.replaceEngine(entry);
+      if (this.stopped()) {
+        return null;
+      }
+      if (!lookup || !usable) {
         throw error;
       }
       entry.guard = "lookup-grammar";
@@ -193,6 +202,32 @@ export class AnswerLoop {
     entry.kind = answer.kind;
     entry.answer = answer;
     return {result: result, answer: answer, entry: entry};
+  }
+
+  /**
+   * Replace the engine after a generation failed on it, before anything runs on it
+   * again: an engine whose WebAssembly aborted, as WebLLM's grammar engine does when it
+   * runs out of memory, fails or hangs on every later call. The new engine holds no
+   * cache, so the cache plan starts again. The step records the restart, or its error.
+   *
+   * :param entry: The failed generation's step.
+   * :return: A promise of true when a generation can run again: on a new engine, or on
+   *   the same one when the loop has no restart function; false when none could start.
+   */
+  async replaceEngine(entry) {
+    if (this.restart === null) {
+      return true;
+    }
+    this.session.transcript = [];
+    this.session.cachedTokens = 0;
+    try {
+      this.engine = await this.restart();
+      entry.restarted = true;
+      return true;
+    } catch (error) {
+      entry.restartError = String(error?.message ?? error);
+      return false;
+    }
   }
 
   /**
