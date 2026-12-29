@@ -17,6 +17,15 @@ const REPLY_BEFORE = "{\"type\":\"object\",\"properties\":{\"plan\":{\"type\":\"
   + "\"additionalProperties\":false}";
 
 /**
+ * A grammar from before without the plan's and the language's maxLength, which task 12.2
+ * removed: a bounded string made WebLLM compile the answer grammar ten times slower.
+ *
+ * :param text: The grammar's JSON text.
+ * :return: The text without the two bounds.
+ */
+const unbounded = (text) => text.replaceAll(",\"maxLength\":120", "").replaceAll(",\"maxLength\":30", "");
+
+/**
  * The answer grammar for TOOLS as NoKey wrote it before it had the lookup: the cart
  * tool's branch, then the reply.
  */
@@ -164,12 +173,13 @@ test("the system prompt is the same before and after a tool result brings lists"
 
 test("with no lookup schema, the answer grammar is the one from before the lookup, byte for byte", () => {
   const usable = ToolPrompt.usableTools(TOOLS);
-  assert.equal(JSON.stringify(ToolPrompt.answerSchema(usable)), ANSWER_BEFORE);
-  assert.equal(JSON.stringify(ToolPrompt.answerSchema(usable, null)), ANSWER_BEFORE);
-  assert.equal(JSON.stringify(ToolPrompt.answerSchema([], null)), REPLY_BEFORE);
+  assert.equal(JSON.stringify(ToolPrompt.answerSchema(usable)), unbounded(ANSWER_BEFORE));
+  assert.equal(JSON.stringify(ToolPrompt.answerSchema(usable, null)), unbounded(ANSWER_BEFORE));
+  assert.equal(JSON.stringify(ToolPrompt.answerSchema([], null)), unbounded(REPLY_BEFORE));
+  assert.doesNotMatch(JSON.stringify(ToolPrompt.answerSchema(usable, Lookup.grammar())), /maxLength/);
   // An index with no list gives no lookup schema; an anyOf with no branch is none too.
-  assert.equal(JSON.stringify(ToolPrompt.answerSchema(usable, Lookup.schema(new DataIndex()))), ANSWER_BEFORE);
-  assert.equal(JSON.stringify(ToolPrompt.answerSchema(usable, {anyOf: []})), ANSWER_BEFORE);
+  assert.equal(JSON.stringify(ToolPrompt.answerSchema(usable, Lookup.schema(new DataIndex()))), unbounded(ANSWER_BEFORE));
+  assert.equal(JSON.stringify(ToolPrompt.answerSchema(usable, {anyOf: []})), unbounded(ANSWER_BEFORE));
 });
 
 test("a lookup schema adds one nokey_lookup branch, called like a site tool, once", () => {
@@ -198,7 +208,7 @@ test("a lookup schema adds one nokey_lookup branch, called like a site tool, onc
 });
 
 test("the reply grammar is the reply branch, and the fallback grammar fixes the plan", () => {
-  assert.equal(JSON.stringify(ToolPrompt.replySchema()), REPLY_BEFORE);
+  assert.equal(JSON.stringify(ToolPrompt.replySchema()), unbounded(REPLY_BEFORE));
   const fallback = ToolPrompt.fallbackSchema();
   assert.deepEqual(fallback.properties.plan, {const: ToolPrompt.FALLBACK_PLAN});
   // Apart from its plan, the fallback is a reply that names its language.

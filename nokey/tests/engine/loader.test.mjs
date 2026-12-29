@@ -50,3 +50,27 @@ test("unload() gives up on an engine that never unloads or fails, and still ends
   await Loader.unload({unload: async () => {}}, 50);
   await Loader.unload(null);
 });
+test("retry() starts an engine again after the GPU was not found, and gives the last error when no try works", async () => {
+  // After a lost GPU device the browser can find no adapter for a while, as gh-08 met.
+  const waits = [];
+  const sleep = async (ms) => {
+    waits.push(ms);
+  };
+  const noGpu = new Error("Unable to find a compatible GPU.");
+  let tries = 0;
+  const engine = stub(async () => {});
+  const started = await Loader.retry(async () => {
+    tries += 1;
+    if (tries < 3) {
+      throw noGpu;
+    }
+    return engine;
+  }, 3, 100, sleep);
+  assert.equal(started, engine);
+  assert.deepEqual([tries, waits], [3, [100, 200]]);
+  waits.length = 0;
+  await assert.rejects(Loader.retry(async () => {
+    throw noGpu;
+  }, 2, 100, sleep), noGpu);
+  assert.deepEqual(waits, [100]);
+});

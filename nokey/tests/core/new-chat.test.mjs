@@ -104,3 +104,23 @@ test("each visitor message's note gives the visitor's date, made once for its pl
   assert.equal(converted[0].content.includes("2027-01-02"), false);
   assert.match(converted[1].content, /\[From the page, not from the visitor: The visitor's date today is Saturday 2027-01-02/);
 });
+
+test("the warmup compiles the grammar the first answer uses, also with no facts read ahead, and names the lists read ahead", async () => {
+  // Task 12.2: one answer grammar with the site's tools per page, so WebLLM's grammar
+  // compiler, which keeps every grammar, compiles no second one.
+  const {FACTS, TOOLS, ask, make, menuSession, reply, request, scripted} = await import("./scripted-model.mjs");
+  const {ToolPrompt} = await import("../../src/prompt/tool-prompt.js");
+  const {warmupGrammars, primedUser} = await import("../../src/core/warmup.js");
+  const usable = ToolPrompt.usableTools(TOOLS);
+  for (const session of [new Session(), menuSession()]) {
+    const model = scripted(reply("Xin chào!"));
+    await ask(make(session, model), request({role: "user", content: "Xin chào"}));
+    assert.equal(JSON.stringify(model.runs[0].schema), JSON.stringify(warmupGrammars(usable)[0]));
+  }
+  // The primed opening ends with the lists note of the facts read ahead.
+  const session = menuSession();
+  const user = primedUser({tool: FACTS.tool, note: "the menu", result: FACTS.result}, session.index.lists());
+  assert.ok(user.startsWith(`${PRIME_USER}\n\nResult of ${FACTS.tool}, read ahead`), user);
+  assert.match(user, /\n\nLists that nokey_lookup can filter and sort:\n- menu \(/);
+  assert.equal(primedUser(null, []), PRIME_USER);
+});

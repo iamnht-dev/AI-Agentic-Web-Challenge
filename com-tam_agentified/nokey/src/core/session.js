@@ -93,7 +93,7 @@ export class Session {
    * takes it for the start of the conversation: it copied its answer or echoed the
    * visitor's question.
    */
-  static NEW_CHAT_NOTE = "[Not from the visitor: a new chat starts here. The exchange above was a warm-up while the page loaded. Answer the visitor's message below from the tools and the instructions.]";
+  static NEW_CHAT_NOTE = "[Not from the visitor: a new chat starts here. The exchange above was a warm-up while the page loaded. Answer the visitor's message below from the site data above and the instructions, and call a tool only for what they do not give.]";
 
   /**
    * Give the page's note for a visitor message: the one it carried before, or, for a

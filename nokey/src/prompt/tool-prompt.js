@@ -101,14 +101,18 @@ export class ToolPrompt {
   }
 
   /**
-   * The schema of the short plan every answer starts with.
+   * The schema of the short plan every answer starts with. It has no maxLength:
+   * WebLLM's grammar engine expands a bounded string once per branch of the answer, which
+   * took 14.7 s to compile the Demo_Site's answer grammar against 1.6 s without bounds,
+   * and 9.5 s against 0.2 s for the reply's (Chrome, task 12.2). The answer's token
+   * limit still bounds it.
    */
-  static PLAN = {type: "string", maxLength: 120};
+  static PLAN = {type: "string"};
 
   /**
-   * The schema of the language a reply names right before its text.
+   * The schema of the language a reply names right before its text, unbounded as PLAN.
    */
-  static LANGUAGE = {type: "string", maxLength: 30};
+  static LANGUAGE = {type: "string"};
 
   /**
    * Most nokey_lookup calls in one answer: NoKey runs one lookup, then gives the model
@@ -134,7 +138,8 @@ export class ToolPrompt {
    * schema is the one NoKey used before it had the lookup.
    *
    * :param tools: The function definitions from usableTools().
-   * :param lookupSchema: The schema of nokey_lookup's arguments, from Lookup.schema(),
+   * :param lookupSchema: The schema of nokey_lookup's arguments, from Lookup.grammar(),
+   *   which the responder's answer grammar always holds, or Lookup.schema(),
    *   or null or undefined when the index holds no list. An anyOf with no branch counts
    *   as none, since no call could match it.
    * :return: The schema: an anyOf with one branch per tool, then nokey_lookup's, then
@@ -291,7 +296,7 @@ export class ToolPrompt {
    * and in the grammar.
    */
   static LOOKUP_USE = [
-    `To call it, answer {"plan":"<a few words>","next":"${Lookup.NAME}","tool_calls":[{"name":"${Lookup.NAME}","arguments":{"list":...,"filters":[...],"sortBy":...,"descending":...,"limit":...}}]}, with one call.`,
+    `To call it, answer {"plan":"<a few words>","next":"${Lookup.NAME}","tool_calls":[{"name":"${Lookup.NAME}","arguments":{"list":"<list>","filters":[{"field":"<field>","op":"notEquals","value":"<value>"}],"sortBy":"<number field>","descending":false,"limit":1}}]}, with one call and the names the lists note gives.`,
     "Its result comes back in the next message.",
     "It reads only the site data you already have: when you have none, call the site's tool that gives it first.",
   ].join(" ");

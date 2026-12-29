@@ -88,6 +88,16 @@ export class Lookup {
   }
 
   /**
+   * Give the schema of a call's arguments for any index, empty or not, as the answer
+   * grammar of a page always holds it: LookupSchema.fixed().
+   *
+   * :return: The schema.
+   */
+  static grammar() {
+    return LookupSchema.fixed();
+  }
+
+  /**
    * Run a call, as the class notes.
    *
    * :param index: The Data_Index.

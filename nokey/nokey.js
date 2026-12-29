@@ -399,7 +399,9 @@ export class NoKey {
    * Replace the engine after a generation failed on it: one whose WebAssembly aborted,
    * as WebLLM's grammar engine does when it runs out of memory, fails or hangs on every
    * later call. The model starts again from the browser's cache, with no warmup, since
-   * the conversation's next generation reads it all again.
+   * the conversation's next generation reads it all again. After the GPU device was
+   * lost, the browser may find no GPU for a few seconds, so a start that fails is tried
+   * again after a wait (Loader.retry).
    *
    * :return: A promise of the new engine.
    */
@@ -408,7 +410,7 @@ export class NoKey {
     NoKey.#engine = null;
     NoKey.#loading = null;
     await Loader.unload(engine);
-    return NoKey.#ready(false);
+    return Loader.retry(() => NoKey.#ready(false));
   }
 
   /**

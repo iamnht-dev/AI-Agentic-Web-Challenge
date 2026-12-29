@@ -30,21 +30,33 @@ export class Language {
    * results it starts with RESULTS_RULE, so the language still comes last, right before
    * the model writes.
    *
+   * After site tool results that brought lists, LISTS_RULE comes before the reply's
+   * words, so the model looks records up rather than picking or ranking them itself,
+   * and SAME_CALL_RULE, so it reads the data once.
+   *
    * :param visitor: The visitor's latest message.
    * :param afterResult: True after tool results, where the model should usually reply.
+   * :param lists: True when the results brought lists that nokey_lookup can read.
    * :return: The reminder, such as "(Language of this message: French.)" or "(Report
    *   only what the results say happened. If these results answer the visitor, reply
    *   now, in French.)". When the code cannot tell the language, it names none.
    */
-  static reminder(visitor, afterResult) {
+  static reminder(visitor, afterResult, lists = false) {
     const language = Language.detect(visitor);
     const target = language
       ? `in ${language}`
       : `in the same language as the visitor's message: "${Language.plainText(visitor).slice(0, 60)}"`;
+    const listed = lists ? ` ${Language.SAME_CALL_RULE} ${Language.LISTS_RULE}` : "";
     return afterResult
-      ? `(${Language.RESULTS_RULE} If these results answer the visitor, reply now, ${target}.)`
+      ? `(${Language.RESULTS_RULE}${listed} If these results answer the visitor, reply now, ${target}.)`
       : `(Language of this message: ${language || "the same as the message above"}.)`;
   }
+
+  /**
+   * The rules after site tool results that brought lists.
+   */
+  static SAME_CALL_RULE = "They stay above: do not call that tool again for this message.";
+  static LISTS_RULE = "To pick, filter or rank the records of a list, call nokey_lookup on it first, and never compare or rank records yourself.";
 
   /**
    * Scripts that name their language, checked in order.

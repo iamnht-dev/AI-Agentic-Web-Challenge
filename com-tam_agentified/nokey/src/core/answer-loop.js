@@ -32,8 +32,9 @@ import { Guards } from "./guards.js";
  * A request runs at most MAX_GENERATIONS generations, the fallback sentence and any
  * that failed included, so a guard asks again only while one is left. When the
  * grammar with nokey_lookup fails, as one that does not compile would, the request
- * goes on without the lookup; any other error is the engine's, for the caller. Either
- * way, the engine is replaced first, when the loop has a restart function.
+ * goes on without the lookup. Either way, the engine is replaced first, when the loop
+ * has a restart function, and any other failed generation runs again on the new engine,
+ * once per request; a second failure, or one with no new engine, is for the caller.
  */
 export class AnswerLoop {
   /**
@@ -90,6 +91,11 @@ export class AnswerLoop {
     this.lookups = [];
     this.used = new Set();
     this.lookupBroken = false;
+
+    /**
+     * True once a generation that failed ran again on a new engine.
+     */
+    this.rerun = false;
   }
 
   /**
@@ -123,7 +129,7 @@ export class AnswerLoop {
         continue;
       }
       const kind = step.answer.kind;
-      const outcome = kind === "lookup" ? this.lookup(step, lookup !== null)
+      const outcome = kind === "lookup" ? this.lookup(step, lookup !== null && this.lookupAllowed())
         : kind === "calls" ? this.calls(step) : await this.reply(step);
       if (outcome !== AnswerLoop.AGAIN) {
         return outcome;
@@ -134,24 +140,28 @@ export class AnswerLoop {
   }
 
   /**
-   * Build nokey_lookup's grammar for the next generation, when a lookup is allowed: in
-   * the whole answer grammar, with a list in the index, fewer than MAX_LOOKUPS run, two
-   * generations left, and no failure of the lookup grammar so far.
+   * Give nokey_lookup's grammar for the next generation: in the whole answer grammar,
+   * until the lookup grammar fails. It is there in every such generation of the page,
+   * whatever the index holds and however many lookups ran, so the answer grammar's text
+   * stays the same: WebLLM's grammar compiler keeps every grammar it compiled, and each
+   * with a site's tools takes a few hundred megabytes, so a second one can exhaust the
+   * WebAssembly memory ("Aborted()"). Code decides whether a call may run
+   * (lookupAllowed), and an empty index gets the lookup's error, which names no list.
    *
-   * :return: The schema, from Lookup.schema(), or null.
+   * :return: The schema, from Lookup.grammar(), or null.
    */
   lookupSchema() {
-    const index = this.session.index;
-    if (this.mode !== "answer" || this.lookupBroken || this.lookups.length >= AnswerLoop.MAX_LOOKUPS
-      || this.left < 2 || index.isEmpty()) {
-      return null;
-    }
-    try {
-      return Lookup.schema(index);
-    } catch {
-      this.lookupBroken = true;
-      return null;
-    }
+    return this.mode !== "answer" || this.lookupBroken ? null : Lookup.grammar();
+  }
+
+  /**
+   * Tell whether a call of nokey_lookup the grammar offered may run: fewer than
+   * MAX_LOOKUPS ran, and a generation is left for the reply after it.
+   *
+   * :return: True when it may run.
+   */
+  lookupAllowed() {
+    return this.lookups.length < AnswerLoop.MAX_LOOKUPS && this.left >= 1;
   }
 
   /**
@@ -163,9 +173,10 @@ export class AnswerLoop {
    *   lookup off for the rest of the request.
    * :return: A promise of {result, answer, entry}: the generator's result, the answer
    *   AnswerReader.read() gives, and the recorded step; AGAIN after a failed lookup
-   *   grammar; or null when the request stopped.
-   * :raises: The generation's error, when the grammar has no lookup or no new engine
-   *   could start.
+   *   grammar, or after a failure when a new engine runs the generation again; or null
+   *   when the request stopped.
+   * :raises: The generation's error, when no new engine could start, or when a
+   *   generation already ran again on a new engine in this request.
    */
   async generation(schema, lookup) {
     const sent = this.sent;
@@ -185,12 +196,23 @@ export class AnswerLoop {
       if (this.stopped()) {
         return null;
       }
-      if (!lookup || !usable) {
+      if (!usable) {
         throw error;
       }
-      entry.guard = "lookup-grammar";
-      this.lookupBroken = true;
-      return AnswerLoop.AGAIN;
+      // An engine that failed, as one whose GPU device was lost or whose memory the
+      // grammars it kept filled, fails on every later call ("Cannot pass deleted
+      // object"). A new engine runs the same generation again, once per request.
+      if (entry.restarted && !this.rerun) {
+        this.rerun = true;
+        entry.guard = "engine-restart";
+        return AnswerLoop.AGAIN;
+      }
+      if (lookup) {
+        entry.guard = "lookup-grammar";
+        this.lookupBroken = true;
+        return AnswerLoop.AGAIN;
+      }
+      throw error;
     }
     const entry = this.record(AnswerLoop.entry(sent, cache, result));
     if (this.stopped()) {

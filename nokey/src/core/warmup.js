@@ -139,6 +139,35 @@ export async function indexReadAhead(session, options) {
 }
 
 /**
+ * Give the grammars the warmup compiles, in order: the answer grammar with
+ * nokey_lookup, which the responder's answer generations use on every site, with or
+ * without facts read ahead, then the one without it, for when the lookup's fails.
+ *
+ * :param tools: The function definitions from ToolPrompt.usableTools().
+ * :return: The two schemas.
+ */
+export function warmupGrammars(tools) {
+  return [ToolPrompt.answerSchema(tools, Lookup.grammar()), ToolPrompt.answerSchema(tools)];
+}
+
+/**
+ * Write the primed opening's user message: PRIME_USER, then the facts read ahead and
+ * the lists note that names their lists, as after a tool result.
+ *
+ * :param ahead: The facts read ahead, as {tool, note, result}, or null.
+ * :param lists: The index's lists, from DataIndex.lists().
+ * :return: The message's text.
+ */
+export function primedUser(ahead, lists) {
+  if (!ahead) {
+    return PRIME_USER;
+  }
+  const facts = `${PRIME_USER}\n\nResult of ${ahead.tool}, read ahead when the page loaded (${ahead.note}):\n${CompactText.of(JSON.stringify(ahead.result))}`;
+  const note = Lookup.listsNote(lists);
+  return note ? `${facts}\n\n${note}` : facts;
+}
+
+/**
  * Read the site's instructions in the background and end with the primed opening
  * exchange. The answer schema is the real one, so its grammar is ready too.
  *
@@ -182,9 +211,7 @@ export async function warmup(session, engine, options, context) {
     const system = MessageConverter.convert([{role: "system", content: source.system}], tools, undefined, undefined, options.examples)[0];
     let user = PRIME_USER;
     try {
-      if (ahead) {
-        user = `${user}\n\nResult of ${ahead.tool}, read ahead when the page loaded (${ahead.note}):\n${CompactText.of(JSON.stringify(ahead.result))}`;
-      }
+      user = primedUser(ahead, session.index.lists());
     } catch {
       // Without facts read ahead, the model calls the tool when it needs them.
     }
@@ -193,13 +220,10 @@ export async function warmup(session, engine, options, context) {
     Status.setState("warming", "Reading this restaurant's menu and rules, so answers come faster…", 100);
     document.documentElement.classList.add("nokey-busy");
     try {
-      // The real answer grammar, with nokey_lookup once the facts read ahead brought
-      // lists, is compiled before the visitor's first message. A lookup grammar that
-      // fails, as the responder's does, gives way to the grammar without it.
-      const grammars = session.index.isEmpty()
-        ? [ToolPrompt.answerSchema(tools)]
-        : [ToolPrompt.answerSchema(tools, Lookup.schema(session.index)), ToolPrompt.answerSchema(tools)];
-      const result = await primeCache(engine(), messages, grammars);
+      // The real answer grammar, with nokey_lookup on every site, as the responder
+      // offers it, is compiled before the visitor's first message. A lookup grammar
+      // that fails, as the responder's does, gives way to the grammar without it.
+      const result = await primeCache(engine(), messages, warmupGrammars(tools));
       if (result.finishReason === "stop") {
         session.prime = {system: system.content, user: user, raw: result.raw};
         session.track(messages, result, "new");

@@ -110,9 +110,11 @@ test("a tool result that brings lists is followed by a note that names them", ()
   ], ToolPrompt.usableTools(TOOLS));
   const note = Lookup.listsNote(new DataIndex().listsIn({menu: MENU}, "website_get_state"));
   assert.match(note, /^Lists that nokey_lookup can filter and sort:\n- menu \(2 records\): .*price \(number\)/);
-  // The note comes after the result it describes, before the reminder.
+  // The note comes after the result it describes, before the reminder, which then asks
+  // for the lookup and for no second call of the tool.
   assert.match(messages[3].content, /^Result of website_get_state:\n/);
-  assert.ok(messages[3].content.endsWith(`\n\n${note}\n\n${Language.reminder(visitor, true)}`), messages[3].content);
+  assert.ok(messages[3].content.endsWith(`\n\n${note}\n\n${Language.reminder(visitor, true, true)}`), messages[3].content);
+  assert.match(Language.reminder(visitor, true, true), /do not call that tool again.*call nokey_lookup on it first.*reply now, in English\.\)$/);
   // A result with no list of records gets no note.
   assert.equal(messages[5].content, `Result of website_add_to_cart:\nok: true\nmessage: Added.\n\n${Language.reminder(visitor, true)}`);
 });

@@ -75,7 +75,10 @@ test("a request runs at most two lookups, an error among them, and then offers n
   const model = scripted(lookup(wrong), lookup(cheapest), lookup(cheapest), reply("Trà đá: 3.000 ₫"));
   const made = make(menuSession(), model);
   const chunks = await ask(made, request({role: "user", content: "Món nào rẻ nhất?"}));
-  assert.deepEqual(model.runs.map((run) => offersLookup(run.schema)), [true, true, false, false]);
+  // The answer grammar keeps the lookup, so its text stays the same; code turns the
+  // third call away, and the reply's grammar comes next.
+  assert.deepEqual(model.runs.map((run) => offersLookup(run.schema)), [true, true, true, false]);
+  assert.equal(new Set(model.runs.slice(0, 3).map((run) => JSON.stringify(run.schema))).size, 1);
   // The error names the lists there are, and counts as a lookup.
   assert.match(model.runs[1].messages.at(-1).content, /^Error from nokey_lookup: there is no list "dishes"\. The lists are: menu\./);
   const steps = made.responder.steps;

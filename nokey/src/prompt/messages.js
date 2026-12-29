@@ -123,6 +123,8 @@ export class MessageConverter {
     let system = false;
     let visitor = "";
     let visitorCount = 0;
+    // True once a tool result since the last reminder brought lists.
+    let listed = false;
     // The reply the visitor saw in place of the model's last answer, or null.
     let shown = null;
     const list = messages || [];
@@ -163,10 +165,12 @@ export class MessageConverter {
         const lists = Lookup.listsNote(scan.listsIn(content, source));
         if (lists) {
           push("user", ToolPrompt.cut(lists, MessageConverter.MAX_NOTE_CHARS));
+          listed = true;
         }
         const next = list[index + 1];
         if (visitor && (!next || next.role !== "tool")) {
-          push("user", Language.reminder(visitor, true));
+          push("user", Language.reminder(visitor, true, listed));
+          listed = false;
         }
       } else {
         visitor = MessageConverter.text(message.content);

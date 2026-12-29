@@ -123,6 +123,41 @@ export class Loader {
   }
 
   /**
+   * How many times retry() starts an engine, and the milliseconds it waits after the
+   * first failed try, twice as long after the second. After the GPU device is lost, as
+   * when another program takes the GPU, the browser can find no GPU adapter for a while
+   * ("Unable to find a compatible GPU").
+   */
+  static START_TRIES = 3;
+  static START_WAIT_MS = 4000;
+
+  /**
+   * Start an engine, trying again after a wait when it fails.
+   *
+   * :param start: Starts the engine: a function that gives a promise of it.
+   * :param tries: The most tries.
+   * :param waitMs: The wait after the first failed try; the n-th waits n times as long.
+   * :param sleep: Waits the milliseconds it is given, for tests.
+   * :return: A promise of the engine.
+   * :raises: The last try's error, when no try started an engine.
+   */
+  static async retry(start, tries = Loader.START_TRIES, waitMs = Loader.START_WAIT_MS,
+    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))) {
+    let failure = null;
+    for (let tried = 0; tried < tries; tried += 1) {
+      if (tried > 0) {
+        await sleep(waitMs * tried);
+      }
+      try {
+        return await start();
+      } catch (error) {
+        failure = error;
+      }
+    }
+    throw failure;
+  }
+
+  /**
    * Delete a model from this browser.
    *
    * :param webllm: The WebLLM module, from webllm().
