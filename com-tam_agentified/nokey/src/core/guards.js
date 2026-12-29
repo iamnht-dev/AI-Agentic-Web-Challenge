@@ -35,6 +35,11 @@ export class Guards {
   static REPEAT_NOTE = "Your reply is the same as your reply to the visitor's previous message, but the new message asks something new. Answer what the new message asks, and call a tool first when you need one.";
 
   /**
+   * The note after a reply that only repeats the visitor's message.
+   */
+  static ECHO_NOTE = "Your reply only repeats the visitor's message. Answer what it asks, from the site data and the instructions above, and call a tool first when you need one.";
+
+  /**
    * The note after a reply that names records when the lookup returned none.
    */
   static NONE_MATCH_NOTE = `No record matched your lookup, but your reply names records. ${Lookup.NONE_MATCH}`;
@@ -87,6 +92,23 @@ export class Guards {
   }
 
   /**
+   * Tell whether a reply only repeats the visitor's question, as a small model sometimes
+   * does: the message ends with a question mark, and the two are the same once emoji,
+   * white space, punctuation and capitals are left out. A greeting answered with the same
+   * greeting, such as "Xin chào" with "Xin chào!", is a reply, so a message with no
+   * question mark never counts.
+   *
+   * :param reply: The reply's text.
+   * :param visitor: The visitor's latest message.
+   * :return: True when the reply is the question.
+   */
+  static echoes(reply, visitor) {
+    const squeezed = (text) => AnswerReader.withoutEmoji(String(text ?? "")).replace(/[\s\p{P}]+/gu, "").toLowerCase();
+    const asked = squeezed(visitor);
+    return /[?？؟]\s*$/u.test(String(visitor ?? "")) && asked !== "" && squeezed(reply) === asked;
+  }
+
+  /**
    * Give the numbers the site gave the conversation, which a reply's amounts may use
    * (Requirement 4.5): those of the Data_Index, which holds the tool results and the
    * facts read ahead, and those of the site's own words to the model, its system
@@ -125,7 +147,9 @@ export class Guards {
    * 1. A reply to the agent the visitor talks to that repeats() the last turn's gets one
    *    more generation with REPEAT_NOTE, under the whole answer grammar, since the new
    *    message may need a tool (Requirement 5.1). The reply to it goes on through the
-   *    steps below, so a second repeat is sent as it is (Requirement 5.2).
+   *    steps below, so a second repeat is sent as it is (Requirement 5.2). A reply that
+   *    echoes() the visitor's message gets one more generation with ECHO_NOTE, in the
+   *    same way, under the whole answer grammar.
    * 2. ReplyCheck.check() reads the reply's names and amounts. Its lookupNames are the
    *    names that the request's lookups without an error returned, or null when none ran.
    * 3. A reply that names records those lookups did not return becomes Lookup.rowsReply()
@@ -157,6 +181,9 @@ export class Guards {
     const {index, lookups, visitor, used, left} = state;
     if (state.chat && !used.has("repeated-reply") && left >= 1 && Guards.repeats(text, state.lastReply, visitor)) {
       return {action: "retry", guard: "repeated-reply", note: Guards.note(Guards.REPEAT_NOTE, visitor), mode: "answer", verdict: null};
+    }
+    if (state.chat && !used.has("echo") && left >= 1 && Guards.echoes(text, visitor)) {
+      return {action: "retry", guard: "echo", note: Guards.note(Guards.ECHO_NOTE, visitor), mode: "answer", verdict: null};
     }
     const ran = lookups.filter((result) => result.ok);
     const verdict = ReplyCheck.check(text, {

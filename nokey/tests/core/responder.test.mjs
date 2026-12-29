@@ -52,7 +52,7 @@ test("a lookup's result reaches the next generation, and neither the call nor th
   assert.equal(result.role, "user");
   assert.ok(result.content.startsWith([
     "Result of nokey_lookup (menu: category notEquals drink; by price, smallest first; limit 1):",
-    "1 record:",
+    "1 record, sorted by price, smallest first:",
     "- Trứng ốp la; price: 8.000 ₫; category: side; spicy: false",
   ].join("\n")));
   assert.match(result.content, /Report only what the results say happened/);
@@ -163,6 +163,26 @@ test("a wrong amount gets one more try with the site's values, then the fallback
     assert.equal(made2.responder.session.correction, Guards.UNCONFIRMED);
     assert.deepEqual(made2.failures, last instanceof Error ? ["GPU device lost"] : []);
   }
+});
+
+test("a reply that only repeats the visitor's message gets one more try, and a second echo goes out as it is", async () => {
+  const question = "空港まで迎えに来てもらえますか？";
+  const model = scripted(reply("空港まで 迎えに来てもらえますか?"), reply("空港への送迎はありません。"));
+  const made = make(menuSession(), model);
+  const chunks = await ask(made, request({role: "user", content: question}));
+  assert.equal(model.runs.length, 2);
+  assert.equal(model.runs[1].messages.at(-1).content, Guards.note(Guards.ECHO_NOTE, question));
+  assert.match(JSON.stringify(model.runs[1].schema), /website_add_to_cart/);
+  assert.equal(pieces(chunks).join(""), "空港への送迎はありません。");
+  assert.deepEqual(made.responder.steps.map((step) => step.guard), ["echo", null]);
+  const stubborn = scripted(reply(question), reply(question));
+  const again = make(menuSession(), stubborn);
+  assert.equal(pieces(await ask(again, request({role: "user", content: question}))).join(""), question);
+  assert.deepEqual(again.responder.steps.map((step) => step.guard), ["echo", null]);
+  assert.equal(Guards.echoes("Quán có giao hàng không", "Quán có giao hàng không?"), true);
+  assert.equal(Guards.echoes("Có, quán có giao hàng.", "Quán có giao hàng không?"), false);
+  // A greeting answered with the same greeting is a reply.
+  assert.equal(Guards.echoes("Xin chào!", "Xin chào"), false);
 });
 
 test("a reply repeating the last turn's for a new message gets one more try, and the same again goes out as it is", async () => {

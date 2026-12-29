@@ -100,7 +100,7 @@ test("the design's call gives the design's result text", () => {
   assert.deepEqual(result.call, call);
   assert.equal(result.text, [
     "Result of nokey_lookup (menu: category notEquals drink; by price, smallest first; limit 1):",
-    "1 record:",
+    "1 record, sorted by price, smallest first:",
     "- Trứng ốp la; price: 8.000 ₫; category: side; spicy: false",
     "Reply from these records only, and name each of them.",
   ].join("\n"));
@@ -171,17 +171,17 @@ test("sortBy orders by the number both ways, keeps the list's order for ties, an
   const tours = indexOf({tours: TOURS});
   assert.deepEqual(names(tours, "tours", [], {sortBy: "minAge"}), ["Seal Rocks Cruise", "Lighthouse Walk", "Sunset Sail", "Harbor Lights", "Island Hop"]);
   assert.deepEqual(names(tours, "tours", [], {sortBy: "minAge", descending: true}), ["Sunset Sail", "Lighthouse Walk", "Seal Rocks Cruise", "Harbor Lights", "Island Hop"]);
-  assert.match(Lookup.run(RESTAURANT, {list: "menu", filters: [], sortBy: "price", descending: true, limit: 0}).text, /^Result of nokey_lookup \(menu: by price, largest first\):\n9 records:\n/);
+  assert.match(Lookup.run(RESTAURANT, {list: "menu", filters: [], sortBy: "price", descending: true, limit: 0}).text, /^Result of nokey_lookup \(menu: by price, largest first\):\n9 records, sorted by price, largest first:\n/);
 });
 
 test("a limit keeps that many records, and every later one tied with the last", () => {
   const cheapest = Lookup.run(RESTAURANT, {list: "menu", filters: [{field: "price", op: "atLeast", value: 20000}], sortBy: "price", descending: false, limit: 1});
   assert.deepEqual(cheapest.names, ["Canh khổ qua", "Cà phê sữa đá"]);
-  assert.equal(cheapest.text.split("\n")[1], "2 records (limit 1, plus 1 tied on price):");
+  assert.equal(cheapest.text.split("\n")[1], "2 records, sorted by price, smallest first (limit 1, plus 1 tied on price):");
   assert.deepEqual(names(RESTAURANT, "menu", [], {sortBy: "price", descending: true, limit: 2}), ["Cơm tấm sườn bì chả", "Cơm tấm sườn sả ớt", "Cơm tấm gà nướng"]);
   const three = Lookup.run(RESTAURANT, {list: "menu", filters: [], sortBy: "price", descending: true, limit: 3});
   assert.equal(three.rows.length, 3);
-  assert.equal(three.text.split("\n")[1], "3 records:");
+  assert.equal(three.text.split("\n")[1], "3 records, sorted by price, largest first:");
   // With no sortBy nothing ties, and records with no number tie with each other.
   assert.deepEqual(names(RESTAURANT, "menu", [], {limit: 2}), ["Cơm tấm sườn", "Cơm tấm sườn bì chả"]);
   assert.equal(names(indexOf({tours: TOURS}), "tours", [], {sortBy: "minAge", limit: 4}).length, 5);
@@ -233,8 +233,72 @@ test("a call that the grammar would not allow gives an error that says what the 
     "Error from nokey_lookup: price is a number field: its op is equals, notEquals, atLeast or atMost, not \"contains\".");
   assert.equal(error([{field: "price", op: "atMost", value: "cheap"}]), "Error from nokey_lookup: price atMost takes a number, not \"cheap\".");
   assert.equal(error([{field: "spicy", op: "equals", value: "yes"}]), "Error from nokey_lookup: spicy equals takes \"true\" or \"false\", not \"yes\".");
-  assert.equal(error([], "category"), "Error from nokey_lookup: sortBy takes a number field of menu: price, or \"\" to keep the list's order.");
   assert.equal(error("spicy"), "Error from nokey_lookup: filters is a list of tests, each {field, op, value}.");
+});
+
+test("a sortBy on a field that is not a number keeps the list's order, applies no limit, and says so", () => {
+  const result = Lookup.run(RESTAURANT, {list: "menu", filters: [{field: "category", op: "equals", value: "side"}], sortBy: "name", descending: false, limit: 1});
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.names, ["Trứng ốp la", "Canh khổ qua"]);
+  assert.deepEqual(result.call, {list: "menu", filters: [{field: "category", op: "equals", value: "side"}], sortBy: "", descending: false, limit: 0});
+  assert.deepEqual(result.text.split("\n").slice(0, 3), [
+    "Result of nokey_lookup (menu: category equals side):",
+    "Note: sortBy name is not a number field; the number fields are price. So the records keep the list's order, and the limit 1 was not applied.",
+    "2 records:",
+  ]);
+  const none = indexOf({tags: [{name: "Quiet"}, {name: "Sunny"}]});
+  assert.match(Lookup.run(none, {list: "tags", filters: [], sortBy: "name", descending: true, limit: 0}).text,
+    /\nNote: sortBy name is not a number field\. So the records keep the list's order\.\n2 records:\n/);
+});
+
+test("equals filters on one field pass a record with any of their values, and say so", () => {
+  const result = Lookup.run(RESTAURANT, {list: "menu", filters: [
+    {field: "category", op: "equals", value: "rice"}, {field: "spicy", op: "equals", value: "false"}, {field: "category", op: "equals", value: "drink"},
+  ], sortBy: "price", descending: false, limit: 0});
+  assert.deepEqual(result.names, ["Trà đá", "Cà phê sữa đá", "Cơm tấm chay", "Cơm tấm sườn", "Cơm tấm gà nướng", "Cơm tấm sườn bì chả"]);
+  assert.deepEqual(result.text.split("\n").slice(0, 2), [
+    "Result of nokey_lookup (menu: category equals rice or drink; spicy equals false; by price, smallest first):",
+    "Note: the 2 equals filters on category were read as either value: a record passes with any of them.",
+  ]);
+  // Other filters on one field must all pass, as before.
+  assert.deepEqual(names(RESTAURANT, "menu", [["name", "notContains", "cơm"], ["name", "notContains", "trà"]]), ["Trứng ốp la", "Canh khổ qua", "Cà phê sữa đá"]);
+  assert.deepEqual(names(RESTAURANT, "menu", [["price", "atLeast", 20000], ["price", "atMost", 40000]]), ["Cơm tấm chay", "Canh khổ qua", "Cà phê sữa đá"]);
+});
+
+test("equals on a text matches a text that lists it, and a text no record has is read as contained", () => {
+  const dishes = indexOf({dishes: [
+    {name: "Sườn", allergens: "Fish (fish sauce)"}, {name: "Bì chả", allergens: "Egg, fish (fish sauce)"},
+    {name: "Chay", allergens: "Soy"}, {name: "Trứng", allergens: "Egg"}, {name: "Trà", allergens: "None"},
+    {name: "Cà phê", allergens: "Milk"}, {name: "Canh", allergens: "Fish (fish sauce); celery"},
+  ]});
+  const listed = Lookup.run(dishes, {list: "dishes", filters: [{field: "allergens", op: "notEquals", value: "fish (fish sauce)"}], sortBy: "", descending: false, limit: 0});
+  assert.deepEqual(listed.names, ["Chay", "Trứng", "Trà", "Cà phê"]);
+  assert.equal(listed.text.split("\n")[1],
+    "Note: allergens notEquals fish (fish sauce) also counts the texts that list it among others, such as \"Egg, fish (fish sauce)\".");
+  // A whole name stays exact: "Cơm tấm sườn" is not a part of "Cơm tấm sườn bì chả".
+  assert.deepEqual(names(RESTAURANT, "menu", [["name", "equals", "Cơm tấm sườn"]]), ["Cơm tấm sườn"]);
+  const contained = Lookup.run(dishes, {list: "dishes", filters: [{field: "allergens", op: "equals", value: "FISH"}], sortBy: "", descending: false, limit: 0});
+  assert.deepEqual(contained.names, ["Sườn", "Bì chả", "Canh"]);
+  assert.deepEqual(contained.call.filters, [{field: "allergens", op: "contains", value: "FISH"}]);
+  assert.equal(contained.text.split("\n")[1], "Note: no allergens is \"FISH\", so allergens equals FISH was read as contains.");
+  assert.deepEqual(names(RESTAURANT, "menu", [["name", "notEquals", "cơm tấm"]]), ["Trứng ốp la", "Canh khổ qua", "Trà đá", "Cà phê sữa đá"]);
+  // A text that no record holds either still matches nothing, with no note.
+  const absent = Lookup.run(dishes, {list: "dishes", filters: [{field: "allergens", op: "equals", value: "peanut"}], sortBy: "", descending: false, limit: 0});
+  assert.deepEqual(absent.names, []);
+  assert.doesNotMatch(absent.text, /Note:/);
+});
+
+test("a field name written another way is read as the one field it folds to, and says so", () => {
+  const result = Lookup.run(RESTAURANT, {list: "menu", filters: [{field: "Category", op: "equals", value: "side"}], sortBy: " PRICE", descending: true, limit: 1});
+  assert.deepEqual(result.names, ["Canh khổ qua"]);
+  assert.equal(result.call.sortBy, "price");
+  assert.deepEqual(result.text.split("\n").slice(1, 3), ["Note: the field \"Category\" was read as category.", "Note: the field \" PRICE\" was read as price."]);
+  const rooms = indexOf({rooms: ROOMS});
+  assert.deepEqual(names(rooms, "rooms", [["rates_amount1", "atMost", 135]]), ["Lantern Room", "Garden Room"]);
+  // A name two fields fold to, or none, is still an error.
+  const twice = indexOf({items: [{name: "A", unit_price: 1, unitPrice: 2}]});
+  assert.equal(Lookup.run(twice, {list: "items", filters: [{field: "UnitPrice", op: "atMost", value: 5}], sortBy: "", descending: false, limit: 0}).ok, false);
+  assert.equal(Lookup.run(RESTAURANT, {list: "menu", filters: [], sortBy: "prices", descending: false, limit: 0}).ok, false);
 });
 
 test("amount fields filter and sort by the money in a text, and the text shows the text", () => {
@@ -242,7 +306,7 @@ test("amount fields filter and sort by the money in a text, and the text shows t
   const cheapest = Lookup.run(rooms, {list: "rooms", filters: [], sortBy: "rates.amount1", descending: false, limit: 1});
   assert.equal(cheapest.text, [
     "Result of nokey_lookup (rooms: by rates.amount1, smallest first; limit 1):",
-    "1 record:",
+    "1 record, sorted by rates.amount1, smallest first:",
     "- Lantern Room; sleeps: 3; rates: $125.00 a night, $150.00 on Friday and Saturday nights",
     "Reply from these records only, and name each of them.",
   ].join("\n"));

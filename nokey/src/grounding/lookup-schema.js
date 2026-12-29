@@ -47,9 +47,17 @@ import { RecordFields } from "./record-fields.js";
  * field's value may be a text that Numbers.parse() reads, such as "45.000 ₫"; a boolean
  * field's value true, false, "true" or "false"; and a choice or text field's value a
  * number or a boolean, as String() writes it. A choice field's equals and notEquals take
- * any text too. It applies every filter, even past MAX_FILTERS. Anything else is an
- * error: a list the index lacks, a field the list lacks, an operator the field's kind
- * does not take, a value it cannot compare, or a sortBy that is not a number field.
+ * any text too. It applies every filter, even past MAX_FILTERS.
+ *
+ * It also forgives two mistakes a small model makes, and says so in notes, which
+ * Lookup.run() puts in the result text, so the model reads what was done:
+ * - a field name the list lacks that has the nameKey() of exactly one of its fields,
+ *   such as "Price" or "price_amount1", is read as that field;
+ * - a sortBy naming a field that is not a number field is left out: the records keep the
+ *   list's order, and the limit, which counted records in the order the call wanted, is
+ *   not applied.
+ * Anything else is an error: a list the index lacks, a field the list lacks, an operator
+ * the field's kind does not take, or a value it cannot compare.
  */
 export class LookupSchema {
   /**
@@ -150,12 +158,12 @@ export class LookupSchema {
    *
    * :param index: The Data_Index.
    * :param args: The call's arguments, as parsed JSON.
-   * :return: {list, filters, sort, descending, limit}: the list as the index holds it;
-   *   filters as [{field, op, value}], with the field as the list holds it and the value
-   *   as the field's kind compares it: a number, a boolean or a text; and sort, the field
-   *   to sort by, or null. Or {error}: a text that says what is wrong, and names every
-   *   list of the index for a list it lacks, or every field of the list for a field the
-   *   list lacks.
+   * :return: {list, filters, sort, descending, limit, notes}: the list as the index holds
+   *   it; filters as [{field, op, value}], with the field as the list holds it and the
+   *   value as the field's kind compares it: a number, a boolean or a text; sort, the
+   *   field to sort by, or null; and notes, the sentences that say what was forgiven, as
+   *   the class notes. Or {error}: a text that says what is wrong, and names every list of
+   *   the index for a list it lacks, or every field of the list for a field the list lacks.
    */
   static read(index, args) {
     const given = RecordFields.isPlainObject(args) ? args : {};
@@ -172,34 +180,40 @@ export class LookupSchema {
       return {error: "filters is a list of tests, each {field, op, value}."};
     }
     const tests = [];
+    const notes = [];
     for (const filter of filters) {
-      const test = LookupSchema.readFilter(list, filter);
+      const test = LookupSchema.readFilter(list, filter, notes);
       if (test.error !== undefined) {
         return test;
       }
       tests.push(test);
     }
     const sortBy = RecordFields.own(given, "sortBy") ?? "";
+    const givenLimit = RecordFields.own(given, "limit");
+    let limit = typeof givenLimit === "number" && Number.isFinite(givenLimit)
+      ? Math.min(Math.max(Math.trunc(givenLimit), 0), LookupSchema.MAX_LIMIT) : 0;
     let sort = null;
     if (sortBy !== "") {
-      sort = LookupSchema.fieldOf(list, sortBy);
+      sort = LookupSchema.fieldOf(list, sortBy, notes);
       if (sort === null) {
         return LookupSchema.unknownField(list, sortBy);
       }
       if (sort.kind !== "number") {
         const numbers = list.fields.filter((field) => field.kind === "number" && field.name !== "").map((field) => field.name);
-        return {error: numbers.length > 0
-          ? `sortBy takes a number field of ${list.name}: ${numbers.join(", ")}, or "" to keep the list's order.`
-          : `the list ${list.name} has no number field to sort by: use "" to keep its order.`};
+        const others = numbers.length > 0 ? `; the number fields are ${numbers.join(", ")}` : "";
+        notes.push(`sortBy ${sort.name} is not a number field${others}. So the records keep the list's order`
+          + `${limit > 0 ? `, and the limit ${limit} was not applied` : ""}.`);
+        sort = null;
+        limit = 0;
       }
     }
-    const limit = RecordFields.own(given, "limit");
     return {
       list: list,
       filters: tests,
       sort: sort,
       descending: RecordFields.own(given, "descending") === true,
-      limit: typeof limit === "number" && Number.isFinite(limit) ? Math.min(Math.max(Math.trunc(limit), 0), LookupSchema.MAX_LIMIT) : 0,
+      limit: limit,
+      notes: notes,
     };
   }
 
@@ -208,11 +222,12 @@ export class LookupSchema {
    *
    * :param list: The call's list.
    * :param filter: The filter, as the call gives it: {field, op, value}.
+   * :param notes: The call's notes, which a forgiven field name adds to.
    * :return: {field, op, value}, as read() gives each filter, or {error}.
    */
-  static readFilter(list, filter) {
+  static readFilter(list, filter, notes = []) {
     const name = RecordFields.own(filter, "field");
-    const field = LookupSchema.fieldOf(list, name);
+    const field = LookupSchema.fieldOf(list, name, notes);
     if (field === null) {
       return LookupSchema.unknownField(list, name);
     }
@@ -230,14 +245,48 @@ export class LookupSchema {
   }
 
   /**
-   * Find a field of a list by its name.
+   * Find a field of a list by its name: the field of that name, or else the one field
+   * whose nameKey() is the name's, as the class notes. A name whose key two fields share,
+   * or no field has, finds none.
    *
    * :param list: The list.
    * :param name: The name, or any value.
+   * :param notes: The call's notes: a field found by its key adds "the field "Price" was
+   *   read as price." once.
    * :return: The field, as the list holds it, or null when the list has none of that name.
    */
-  static fieldOf(list, name) {
-    return typeof name === "string" ? list.fields.find((field) => field.name === name) ?? null : null;
+  static fieldOf(list, name, notes = []) {
+    if (typeof name !== "string") {
+      return null;
+    }
+    const exact = list.fields.find((field) => field.name === name);
+    if (exact !== undefined) {
+      return exact;
+    }
+    const key = LookupSchema.nameKey(name);
+    const near = key === "" ? [] : list.fields.filter((field) => LookupSchema.nameKey(field.name) === key);
+    if (near.length !== 1) {
+      return null;
+    }
+    const note = `the field ${JSON.stringify(name)} was read as ${near[0].name}.`;
+    if (!notes.includes(note)) {
+      notes.push(note);
+    }
+    return near[0];
+  }
+
+  /**
+   * Give the key that matches a field's name written another way: the name with the
+   * accents of Latin letters gone, "đ" as "d", in small letters, and with only its letters
+   * and digits. So "Price", "PRICE " and "price" share "price", and "price_amount1",
+   * "price amount 1" and "price.amount1" share "priceamount1".
+   *
+   * :param name: The name, which is read as text.
+   * :return: The key, "" for a name with no letter or digit.
+   */
+  static nameKey(name) {
+    return String(name ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC")
+      .toLowerCase().replace(/đ/g, "d").replace(/[^\p{L}\p{N}]+/gu, "");
   }
 
   /**

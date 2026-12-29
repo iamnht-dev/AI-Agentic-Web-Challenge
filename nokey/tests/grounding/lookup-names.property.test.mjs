@@ -17,9 +17,10 @@
 // filters or in sortBy, among valid filters. The unknown name is a fresh one, a near miss
 // of a held name ("menus", "result.menu", "cart" for "cart.lines", "rates.amount3" for
 // a text with two amounts), a name held as something else (a field as a list, a field of
-// another list, a list as a field), the removed list, or "". run() matches names exactly,
-// and the unknown name differs from every held name even after Lookup.fold(), so a case
-// or accent folding of names would not make it known.
+// another list, a list as a field), the removed list, or "". The unknown name differs
+// from every held name even after Lookup.fold(), and, for a field, has the
+// LookupSchema.nameKey() of no field of the list, since run() reads a field name written
+// another way as the one field with its key (task 12.2, iteration 4).
 //
 // A text names a name when the name is one of its whole tokens: a run of letters, marks,
 // digits, "_" and "-", where a "." between two runs joins them. So "menu" is not found in
@@ -34,6 +35,7 @@ import test from "node:test";
 import * as fc from "fast-check";
 import { DataIndex } from "../../src/grounding/data-index.js";
 import { Lookup } from "../../src/grounding/lookup.js";
+import { LookupSchema } from "../../src/grounding/lookup-schema.js";
 
 /**
  * The words of list names, of field names, of the fields of nested objects, and of fresh
@@ -299,7 +301,10 @@ function unknownFields(index, list, fresh, inFilter) {
     : [`${field.name}s`, `${field.from}.amount${field.position + 1}`]));
   const others = index.lists().flatMap((other) => [other.name, ...other.fields.map((field) => field.name)]);
   const names = absent([...fresh, ...near, ...others, ""], list.fields.map((field) => field.name));
-  return names.filter((name) => inFilter || name !== "");
+  // Since task 12.2, iteration 4, a name with the LookupSchema.nameKey() of one field,
+  // such as "Price" or "rates_amount1", is that field, so it is not unknown.
+  const keys = new Set(list.fields.map((field) => LookupSchema.nameKey(field.name)));
+  return names.filter((name) => (inFilter || name !== "") && (name === "" || !keys.has(LookupSchema.nameKey(name))));
 }
 
 test("an unknown list or field gives an error that names every list, or every field of the named list", async () => {

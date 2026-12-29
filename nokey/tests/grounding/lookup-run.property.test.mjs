@@ -2,7 +2,11 @@
 //
 // For any list of records and any valid lookup call, including calls that match nothing,
 // Lookup.run returns the same records in the same order as a reference lookup:
-// 1. keep the records that pass every filter;
+// 1. keep the records that pass every filter, where the equals filters on one field
+//    pass a record with any of their values (two could never both pass), and an equals
+//    or notEquals on a text field whose text no record has, but some record's text
+//    holds, is read as contains or notContains (task 12.2, iteration 4: these two
+//    readings changed what these valid calls return; before, they returned no record);
 // 2. sort them stably by the sort field, in the chosen direction;
 // 3. take the first limit records, and add every later record tied with the last one
 //    taken.
@@ -313,9 +317,27 @@ function passes(type, have, {op, value}) {
  */
 function reference(list, call) {
   const valueOf = (at, field) => list.values[at][field] ?? null;
-  // 1. Keep the records that pass every filter.
+  // 1. Keep the records that pass every filter: equals filters on one field as one test
+  // that any of them passes, and a text equals that no record's text is, but some holds,
+  // read as contained.
+  const filters = call.filters.map((filter) => {
+    const texts = presentIn(list, filter.field).filter((have) => typeof have === "string");
+    const want = fold(String(filter.value));
+    const contained = list.types[filter.field] === "text" && ["equals", "notEquals"].includes(filter.op) && want !== ""
+      && !texts.some((have) => fold(have) === want) && texts.some((have) => fold(have).includes(want));
+    return {...filter, op: contained ? (filter.op === "equals" ? "contains" : "notContains") : filter.op, given: filter.op};
+  });
+  const tests = [];
+  for (const filter of filters) {
+    const same = filter.given === "equals" ? tests.find((group) => group[0].given === "equals" && group[0].field === filter.field) : undefined;
+    if (same === undefined) {
+      tests.push([filter]);
+    } else {
+      same.push(filter);
+    }
+  }
   const kept = list.values.map((_, at) => at)
-    .filter((at) => call.filters.every((filter) => passes(list.types[filter.field], valueOf(at, filter.field), filter)));
+    .filter((at) => tests.every((group) => group.some((filter) => passes(list.types[filter.field], valueOf(at, filter.field), filter))));
   if (call.sortBy === "") {
     // With no sort field, nothing ties.
     return call.limit === 0 ? kept : kept.slice(0, call.limit);

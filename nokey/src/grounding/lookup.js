@@ -20,7 +20,8 @@ import { RecordFields } from "./record-fields.js";
  *    value of its field as RecordFields.value() does, so a number field's "45.000 ₫" is
  *    45000, and an amount field's value is the amount at its position:
  *    - equals: the value is the filter's: the same number or boolean, or the same text
- *      once both are folded, as fold() notes;
+ *      once both are folded, as fold() notes, or a text that lists the filter's among
+ *      others, parted by "," or ";", as equals() reads it;
  *    - contains: the folded value holds the folded text;
  *    - atLeast and atMost: the number is at least, or at most, the filter's;
  *    - notEquals and notContains: the record fails equals, or contains.
@@ -33,6 +34,15 @@ import { RecordFields } from "./record-fields.js";
  * 3. Limit. A limit of 0 keeps every record. A limit above 0 keeps that many, then, with
  *    a sortBy, every later record tied with the last one kept: with the same number, or
  *    with none when it has none. With no sortBy, nothing ties.
+ *
+ * A small model gets some calls wrong in ways whose meaning is plain, so run() forgives
+ * them, and the result text says how in a note after its first line:
+ * - a field name written another way, and a sortBy that is not a number field, as
+ *   LookupSchema.read() notes;
+ * - equals filters on one field, which could never all pass, pass a record with any of
+ *   them (groups());
+ * - an equals or notEquals on a text or choice field whose text no record has, but some
+ *   record's text holds, is read as contains or notContains (readAs()).
  *
  * The result text, which the model reads, gives the call, the number of records, one line
  * per record and ROWS_RULE. A line holds the record's Record_Name, then its fields with a
@@ -115,12 +125,15 @@ export class Lookup {
     if (read.error !== undefined) {
       return {ok: false, rows: [], names: [], text: `Error from ${Lookup.NAME}: ${read.error}`, call: null, numberFields: []};
     }
-    const passing = read.list.records.filter((record) => read.filters.every((filter) => Lookup.passes(record, filter)));
+    const notes = [...read.notes];
+    const filters = read.filters.map((filter) => Lookup.readAs(read.list, filter, notes));
+    const groups = Lookup.groups(filters, notes);
+    const passing = read.list.records.filter((record) => groups.every((group) => group.some((filter) => Lookup.passes(record, filter))));
     const rows = Lookup.limited(Lookup.sorted(passing, read.sort, read.descending), read.sort !== null, read.limit)
       .map((item) => item.record);
     const call = {
       list: read.list.name,
-      filters: read.filters.map((filter) => ({field: filter.field.name, op: filter.op, value: filter.value})),
+      filters: filters.map((filter) => ({field: filter.field.name, op: filter.op, value: filter.value})),
       sortBy: read.sort === null ? "" : read.sort.name,
       descending: read.descending,
       limit: read.limit,
@@ -136,10 +149,104 @@ export class Lookup {
       ok: true,
       rows: rows,
       names: [...names],
-      text: Lookup.resultText(read.list, call, rows),
+      text: Lookup.resultText(read.list, call, rows, notes, groups),
       call: call,
       numberFields: numberFields,
     };
+  }
+
+  /**
+   * Read an equals or notEquals filter on a text or choice field as contains or
+   * notContains when no record of the list has its text, as equals() reads it, and some
+   * record's text holds it, folded, as the class notes. Each reading adds a note.
+   *
+   * :param list: The call's list.
+   * :param filter: {field, op, value}, as LookupSchema.read() gives it.
+   * :param notes: The call's notes.
+   * :return: {field, op, value, given}: the filter as run() applies it, with given, the op
+   *   the call wrote.
+   */
+  static readAs(list, filter, notes) {
+    const reading = {...filter, given: filter.op};
+    const kind = filter.field.kind;
+    if (!["equals", "notEquals"].includes(filter.op) || kind === "number" || kind === "boolean") {
+      return reading;
+    }
+    const want = Lookup.fold(filter.value);
+    const texts = list.records.map((record) => RecordFields.value(record, filter.field)).filter((have) => typeof have === "string");
+    const named = `${filter.field.name} ${filter.op} ${Lookup.oneLine(filter.value)}`;
+    if (texts.some((have) => Lookup.equals(have, filter.value))) {
+      const listed = texts.find((have) => Lookup.fold(have) !== want && Lookup.equals(have, filter.value));
+      if (listed !== undefined) {
+        Lookup.noteOnce(notes, `${named} also counts the texts that list it among others, such as ${JSON.stringify(Lookup.oneLine(listed))}.`);
+      }
+      return reading;
+    }
+    if (want === "" || !texts.some((have) => Lookup.fold(have).includes(want))) {
+      return reading;
+    }
+    const op = filter.op === "equals" ? "contains" : "notContains";
+    Lookup.noteOnce(notes, `no ${filter.field.name} is ${JSON.stringify(Lookup.oneLine(filter.value))}, so ${named} was read as ${op}.`);
+    return {...reading, op: op};
+  }
+
+  /**
+   * Group the filters a record must pass: the filters the call wrote as equals on one
+   * field form one group, which a record passes with any of them, since one field holds
+   * one value and two equals could never both pass; every other filter is a group of its
+   * own. A group of more than one equals adds a note.
+   *
+   * :param filters: The filters, as readAs() gives them, in the call's order.
+   * :param notes: The call's notes.
+   * :return: The groups, each a list of filters, in the order of their first filter.
+   */
+  static groups(filters, notes) {
+    const groups = [];
+    const equals = new Map();
+    for (const filter of filters) {
+      if (filter.given !== "equals") {
+        groups.push([filter]);
+      } else if (equals.has(filter.field)) {
+        equals.get(filter.field).push(filter);
+      } else {
+        const group = [filter];
+        equals.set(filter.field, group);
+        groups.push(group);
+      }
+    }
+    for (const [field, group] of equals) {
+      if (group.length > 1) {
+        Lookup.noteOnce(notes, `the ${group.length} equals filters on ${field.name} were read as either value: a record passes with any of them.`);
+      }
+    }
+    return groups;
+  }
+
+  /**
+   * Add a note to a call's notes, unless they hold it.
+   *
+   * :param notes: The notes.
+   * :param note: The note.
+   */
+  static noteOnce(notes, note) {
+    if (!notes.includes(note)) {
+      notes.push(note);
+    }
+  }
+
+  /**
+   * Tell whether a record's text equals a filter's text: folded, the whole text is the
+   * filter's, or one of its parts is, where "," and ";" part a text that lists things,
+   * such as "Egg, fish (fish sauce)".
+   *
+   * :param have: The record's text.
+   * :param value: The filter's text.
+   * :return: True when they are equal.
+   */
+  static equals(have, value) {
+    const want = Lookup.fold(value);
+    const folded = Lookup.fold(have);
+    return folded === want || (want !== "" && /[,;]/.test(folded) && folded.split(/[,;]/).some((part) => part.trim() === want));
   }
 
   /**
@@ -151,7 +258,7 @@ export class Lookup {
    */
   static passes(record, {field, op, value}) {
     const have = RecordFields.value(record, field);
-    const equal = () => have !== null && (typeof have === "string" ? Lookup.fold(have) === Lookup.fold(value) : have === value);
+    const equal = () => have !== null && (typeof have === "string" ? Lookup.equals(have, value) : have === value);
     const contains = () => have !== null && Lookup.fold(have).includes(Lookup.fold(value));
     switch (op) {
       case "equals":
@@ -217,15 +324,26 @@ export class Lookup {
    * call, such as "Result of nokey_lookup (menu: category notEquals drink; by price,
    * smallest first; limit 1):", then "1 record:", the record lines and ROWS_RULE; or "No
    * record matches." and NONE_MATCH. Records past the limit, which tie with the last one,
-   * are counted on the second line: "3 records (limit 2, plus 1 tied on price):".
+   * are counted on the second line. With a sort, the second line says its order again,
+   * next to the records: "1 record, sorted by price, smallest first:" or "3 records,
+   * sorted by price, largest first (limit 2, plus 1 tied on price):". Equals filters read
+   * as either value show as one: "category equals rice or side". Each note of what was
+   * forgiven follows the first line, as "Note: ...".
    *
    * :param list: The call's list.
    * :param call: The call, as run() gives it.
    * :param rows: The records the call returns.
+   * :param notes: The notes of what was forgiven, from LookupSchema.read() and run().
+   * :param groups: The filters as run() groups them, or null for one group per filter.
    * :return: The text, one line per record.
    */
-  static resultText(list, call, rows) {
-    const parts = call.filters.map((filter) => `${filter.field} ${filter.op} ${Lookup.oneLine(filter.value)}`);
+  static resultText(list, call, rows, notes = [], groups = null) {
+    const parts = (groups ?? call.filters.map((filter) => [filter])).map((group) => {
+      const ops = new Set(group.map((filter) => filter.op));
+      const values = group.map((filter) => `${ops.size > 1 ? `${filter.op} ` : ""}${Lookup.oneLine(filter.value)}`);
+      const field = typeof group[0].field === "string" ? group[0].field : group[0].field.name;
+      return `${field} ${ops.size > 1 ? "" : `${group[0].op} `}${values.join(" or ")}`;
+    });
     if (call.sortBy !== "") {
       parts.push(`by ${call.sortBy}, ${call.descending ? "largest" : "smallest"} first`);
     }
@@ -233,13 +351,15 @@ export class Lookup {
       parts.push(`limit ${call.limit}`);
     }
     const lines = [`Result of ${Lookup.NAME} (${call.list}${parts.length > 0 ? `: ${parts.join("; ")}` : ""}):`];
+    lines.push(...notes.map((note) => `Note: ${note}`));
     if (rows.length === 0) {
       lines.push("No record matches.", Lookup.NONE_MATCH);
       return lines.join("\n");
     }
     const count = `${rows.length} ${rows.length === 1 ? "record" : "records"}`;
     const tied = call.limit > 0 ? rows.length - call.limit : 0;
-    lines.push(tied > 0 ? `${count} (limit ${call.limit}, plus ${tied} tied on ${call.sortBy}):` : `${count}:`);
+    const order = call.sortBy === "" ? "" : `, sorted by ${call.sortBy}, ${call.descending ? "largest" : "smallest"} first`;
+    lines.push(`${count}${order}${tied > 0 ? ` (limit ${call.limit}, plus ${tied} tied on ${call.sortBy})` : ""}:`);
     for (const row of rows) {
       lines.push(Lookup.recordLine(row, list.fields));
     }
