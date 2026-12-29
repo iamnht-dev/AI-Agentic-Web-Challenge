@@ -3,14 +3,14 @@
 //
 // The instructions come from the prime file the site publishes, or else from this
 // browser's copy of the system prompt and tools of a first message on an earlier visit.
-// The model reads them, with the facts the site gives it to read ahead, and answers a
-// fixed opening message. Every conversation then starts from that cache.
+// The model reads them, with the facts the site gives it to read ahead, in a fixed
+// opening message that no visitor wrote, and gives a fixed answer that is not a reply.
+// Every conversation then starts from that cache.
 //
 // The facts read ahead also go into the session's Data_Index as soon as they are read,
 // so the visitor's first message finds their lists, even before the opening is primed
 // or on a site with no instructions to prime.
 import { Lookup } from "../grounding/lookup.js";
-import { AnswerReader } from "../prompt/answer-reader.js";
 import { CompactText } from "../prompt/compact.js";
 import { MessageConverter } from "../prompt/messages.js";
 import { ToolPrompt } from "../prompt/tool-prompt.js";
@@ -18,11 +18,55 @@ import { Status } from "../ui/status.js";
 import { generate } from "./generator.js";
 
 /**
- * The opening exchange of every conversation. The model reads the site's long
- * instructions while the page loads, ending with this exchange; every first message
- * then starts from that cache instead of reading them again.
+ * The opening message of every conversation, which no visitor wrote. The model reads
+ * the site's long instructions while the page loads, ending with this message and the
+ * one answer PRIME_SCHEMA allows; every first message then starts from that cache
+ * instead of reading them again.
  */
-export const PRIME_USER = "(The visitor has opened the chat. Reply with the single word: Ready.)";
+export const PRIME_USER = "(Warm-up while the page loads: no visitor has written yet. Read the instructions, and the facts below if any, for the visitor's messages to come.)";
+
+/**
+ * The grammar of the opening's answer, which allows one answer only: {"warmup": "done"}.
+ * It is neither a reply nor in the answer's shape, so the visitor's first message has no
+ * earlier reply to copy. With a reply such as "Ready." there, the model copied it, or
+ * echoed the visitor's question, in new chats.
+ */
+export const PRIME_SCHEMA = {
+  type: "object",
+  properties: {
+    warmup: {enum: ["done"]},
+  },
+  required: ["warmup"],
+  additionalProperties: false,
+};
+
+/**
+ * Prime the engine's cache with the opening, and have the real answer grammar compiled.
+ *
+ * WebLLM keeps every grammar it compiles, and a grammar compiled once takes about 0.05 s
+ * the next time. So the real answer grammar is compiled first, with a one-token answer to
+ * the opening message alone, a few tokens to read. The opening itself is then answered
+ * under PRIME_SCHEMA, which leaves the cache holding a fixed answer.
+ *
+ * :param engine: The WebLLM engine.
+ * :param messages: The opening: the system message and the PRIME_USER message.
+ * :param grammars: The answer grammars to compile, the preferred first: one that fails,
+ *   as a lookup grammar can, gives way to the next.
+ * :return: A promise of the opening's generate() result.
+ */
+export async function primeCache(engine, messages, grammars) {
+  for (let at = 0; at < grammars.length; at += 1) {
+    try {
+      await generate(engine, [{role: "user", content: PRIME_USER}], grammars[at], undefined, 1);
+      break;
+    } catch (error) {
+      if (at === grammars.length - 1) {
+        throw error;
+      }
+    }
+  }
+  return generate(engine, messages, PRIME_SCHEMA);
+}
 
 /**
  * The key the site's instructions are kept under in this browser.
@@ -149,27 +193,13 @@ export async function warmup(session, engine, options, context) {
     Status.setState("warming", "Reading this restaurant's menu and rules, so answers come faster…", 100);
     document.documentElement.classList.add("nokey-busy");
     try {
-      // The real answer grammar first, with nokey_lookup once the facts read ahead
-      // brought lists, so it is compiled before the visitor's first message. If the
-      // model calls a tool here, a fixed answer takes its place. A lookup grammar that
+      // The real answer grammar, with nokey_lookup once the facts read ahead brought
+      // lists, is compiled before the visitor's first message. A lookup grammar that
       // fails, as the responder's does, gives way to the grammar without it.
-      const lookup = session.index.isEmpty() ? null : Lookup.schema(session.index);
-      let result = await generate(engine(), messages, ToolPrompt.answerSchema(tools, lookup)).catch((error) => {
-        if (lookup === null) {
-          throw error;
-        }
-        return generate(engine(), messages, ToolPrompt.answerSchema(tools));
-      });
-      if (result.finishReason !== "stop" || AnswerReader.read(result.raw, tools).kind !== "reply") {
-        result = await generate(engine(), messages, {
-          type: "object",
-          properties: {
-            reply: {enum: ["Ready."]},
-          },
-          required: ["reply"],
-          additionalProperties: false,
-        });
-      }
+      const grammars = session.index.isEmpty()
+        ? [ToolPrompt.answerSchema(tools)]
+        : [ToolPrompt.answerSchema(tools, Lookup.schema(session.index)), ToolPrompt.answerSchema(tools)];
+      const result = await primeCache(engine(), messages, grammars);
       if (result.finishReason === "stop") {
         session.prime = {system: system.content, user: user, raw: result.raw};
         session.track(messages, result, "new");

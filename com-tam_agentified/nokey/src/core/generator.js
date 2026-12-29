@@ -17,11 +17,13 @@ import { MAX_ANSWER_TOKENS } from "../engine/models.js";
  * :param schema: The JSON schema the answer must match.
  * :param onRaw: Receives the whole answer so far after each piece, or undefined. It gets
  *   the model's raw text, never a piece for the visitor.
+ * :param maxTokens: The most tokens the answer may have. The warmup gives 1 to have a
+ *   grammar compiled without an answer.
  * :return: A promise of {raw, usage, finishReason, seconds}: the whole answer as the
  *   model wrote it; the token counts, or null; the finish reason, such as "stop",
  *   "length" or "abort", or null; and the generation's seconds, to a tenth.
  */
-export async function generate(engine, messages, schema, onRaw) {
+export async function generate(engine, messages, schema, onRaw, maxTokens = MAX_ANSWER_TOKENS) {
   const started = performance.now();
   const chunks = await engine.chat.completions.create({
     messages: messages,
@@ -33,7 +35,7 @@ export async function generate(engine, messages, schema, onRaw) {
       enable_thinking: false,
     },
     temperature: 0,
-    max_tokens: MAX_ANSWER_TOKENS,
+    max_tokens: maxTokens,
     stream: true,
     stream_options: {
       include_usage: true,

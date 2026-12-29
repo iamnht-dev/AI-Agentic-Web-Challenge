@@ -223,10 +223,10 @@ export class Responder {
   contextOf(request) {
     const tools = ToolPrompt.usableTools(request.tools);
     const notes = [];
+    // The reply check knows the numbers of the site's notes, not those of the date.
     const noteFor = (place, text) => {
-      const note = this.session.noteFor(place, text);
-      notes.push(note);
-      return note;
+      notes.push(this.session.siteNoteFor(place, text));
+      return this.session.noteFor(place, text);
     };
     const converted = MessageConverter.convert(request.messages, tools, this.session.memory, noteFor, this.session.options.examples);
     const list = Session.messagesOf(request);

@@ -78,31 +78,100 @@ export class Session {
      * null before it. isNewChat() looks for it.
      */
     this.chatSystem = null;
+
+    /**
+     * The browser's clock and the visitor's time zone, for the date in the page's note.
+     * Tests put fixed ones in their place.
+     */
+    this.clock = () => new Date();
+    this.timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   }
 
   /**
+   * The note that starts a chat's first visitor message when the primed opening comes
+   * before it. The opening is a warm-up no visitor wrote, and a small model otherwise
+   * takes it for the start of the conversation: it copied its answer or echoed the
+   * visitor's question.
+   */
+  static NEW_CHAT_NOTE = "[Not from the visitor: a new chat starts here. The exchange above was a warm-up while the page loaded. Answer the visitor's message below from the tools and the instructions.]";
+
+  /**
    * Give the page's note for a visitor message: the one it carried before, or, for a
-   * new message, a fresh one from the site's contextNote option, which gets the message
-   * and its language.
+   * new message, a fresh one: the visitor's date, then the site's contextNote option,
+   * which gets the message and its language. See notedFor().
    *
    * :param place: The message's place among the visitor's messages, from 1.
    * :param text: The message.
    * :return: The note, or "".
    */
   noteFor(place, text) {
+    return this.notedFor(place, text).note;
+  }
+
+  /**
+   * Give the site's part of the page's note for a visitor message: what its contextNote
+   * option wrote, without the visitor's date, which is no fact of the site's.
+   *
+   * :param place: The message's place among the visitor's messages, from 1.
+   * :param text: The message.
+   * :return: The site's note, or "".
+   */
+  siteNoteFor(place, text) {
+    return this.notedFor(place, text).site;
+  }
+
+  /**
+   * Make or find the page's note for a visitor message: the visitor's date from the
+   * browser's clock, which sites on the Drop_In_Installer do not give, then the site's
+   * contextNote. Both are made once for the message's place and text, so later requests
+   * repeat the note byte for byte and the cache still matches.
+   *
+   * :param place: The message's place among the visitor's messages, from 1.
+   * :param text: The message.
+   * :return: {note, site}: the whole note, and the site's part of it.
+   */
+  notedFor(place, text) {
     const key = `${place}\u0000${text}`;
     if (this.notes.has(key)) {
       return this.notes.get(key);
     }
-    let note = "";
+    let site = "";
     try {
       const make = this.options.contextNote;
-      note = make ? String(make(text, Language.detect(text)) || "") : "";
+      site = make ? String(make(text, Language.detect(text)) || "") : "";
     } catch {
-      note = "";
+      site = "";
     }
-    this.notes.set(key, note);
-    return note;
+    let date = "";
+    try {
+      date = Session.dateNote(this.clock(), this.timeZone());
+    } catch {
+      date = "";
+    }
+    const noted = {note: [date, site].filter(Boolean).join(" "), site: site};
+    this.notes.set(key, noted);
+    return noted;
+  }
+
+  /**
+   * Write the visitor's date for the page's note, so the model can turn "this weekend"
+   * into dates and never searches dates in the past.
+   *
+   * :param now: The moment, from the browser's clock.
+   * :param timeZone: The visitor's IANA time zone, such as "Asia/Ho_Chi_Minh".
+   * :return: The note, such as "The visitor's date today is Tuesday 2026-12-29 (time
+   *   zone Asia/Ho_Chi_Minh)."
+   */
+  static dateNote(now, timeZone) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: timeZone,
+      weekday: "long",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(now);
+    const part = (type) => parts.find((entry) => entry.type === type)?.value ?? "";
+    return `The visitor's date today is ${part("weekday")} ${part("year")}-${part("month")}-${part("day")} (time zone ${timeZone}).`;
   }
 
   /**
@@ -248,7 +317,8 @@ export class Session {
   /**
    * Choose the messages to send, so the engine can reuse as much of its cache as it can.
    *
-   * With the primed opening, the long instructions are already read. When the runtime
+   * With the primed opening, the long instructions are already read, and the chat's
+   * first visitor message starts with NEW_CHAT_NOTE, the same in every request. When the runtime
    * sends a new message after earlier ones, it leaves out their tool steps; the cache
    * still holds them, so NoKey sends the cache's full conversation plus the new message,
    * as long as it fits in the context window.
@@ -260,11 +330,14 @@ export class Session {
     const system = converted[0];
     let planned = converted;
     if (this.prime && this.prime.system === system.content) {
+      const [first, ...rest] = converted.slice(1);
+      const opening = first?.role === "user" ? {role: "user", content: `${Session.NEW_CHAT_NOTE}\n\n${first.content}`} : first;
       planned = [
         system,
         {role: "user", content: this.prime.user},
         {role: "assistant", content: this.prime.raw},
-        ...converted.slice(1),
+        ...(first ? [opening] : []),
+        ...rest,
       ];
     }
     const history = planned.slice(0, -1);
