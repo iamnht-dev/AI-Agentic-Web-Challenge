@@ -31,13 +31,15 @@ paid, cooked or delivered.
 - **Place a demo order.** Placing is marked irreversible, so the site shows a dialog with
   every dish, the delivery fee, the total and who pays what. Nothing happens until the
   visitor confirms.
-- **Watch it work.** While the model works, the chat shows each step ("Reading your
-  message", "Adding to your order", "Checking the result"), the model's own short plan as
-  it writes it, then the reply as it is typed.
+- **Watch it work.** While the model works, the chat shows each step in words ("Reading
+  your message", "Looking it up in the menu", "Checking the answer against the menu") and
+  the model's own short plan as it writes it. The reply appears once NoKey has checked it,
+  typed out in short pieces.
 
-## Add NoKey to a site
+## Add NoKey to any agentic site
 
-1. Copy `nokey/` (`nokey.js`, `translate.js`, `worker.js` and `vendor/`) into the site.
+1. Copy NoKey's runtime files into the site as `nokey/`: `nokey.js`, `boot.js`,
+   `worker.js`, `src/` and `vendor/`. The site does not need `tests/` or `README.md`.
 2. Point the site's default router at it in `agent-manifest.json`:
    ```json
    "llm_router": {
@@ -50,105 +52,225 @@ paid, cooked or delivered.
    `publisher_funded` tells the runtime not to ask for a key; nobody pays, since the
    visitor's device does the work. `byok_router` keeps the runtime's own settings working
    for a visitor who wants to use their own key.
-3. Install it before the runtime boots:
-   ```js
-   import { NoKey } from "./nokey/nokey.js";
-   NoKey.install();
+3. Load NoKey before the page's own scripts, with one line in `index.html`:
+   ```html
+   <script type="module" src="nokey/boot.js"></script>
    ```
+   Module scripts run in document order, so NoKey takes over `window.fetch` before the
+   runtime boots. The agents, the runtime and the page code stay as they are.
 
-[nokey/README.md](nokey/README.md) describes the options, such as reading the site's
-instructions ahead and adding the current state to each message.
+`boot.js` installs NoKey with default options: it answers each request from the system
+prompt, the tools and the tool results the runtime sends. A site can give NoKey more, such
+as a prime file and facts to read ahead, by calling `NoKey.install(options)` from
+`nokey/nokey.js` instead, as the demo's `site.js` does. [nokey/README.md](nokey/README.md)
+describes the options and the events a page can follow.
 
-## What NoKey does
+The evaluation harness adds NoKey in this way to working copies of the challenge's three
+example sites: it changes only the manifest's router and adds the one script tag.
+
+## How NoKey works
 
 - **Models under 1 GB.** Qwen3 1.7B (968 MB download) by default, or Qwen3 0.6B (335 MB) for
   weaker computers. [Qwen3](https://qwenlm.github.io/blog/qwen3/) supports 119 languages and dialects. NoKey checks the
   device (WebGPU, 16-bit float support, GPU and memory), suggests a model, and downloads
   nothing until the visitor agrees. Settings let the visitor switch models or delete the
   download.
-- **Tool calls a small model can't get wrong.** The model answers in JSON that a grammar
-  enforces token by token: a short plan, then the name of the tool to call with its
-  arguments, or a reply. The grammar is built from the request's own tools, so every call
-  names a real tool with valid arguments and ids.
+- **Tool calls under a grammar.** The model answers in JSON that a grammar enforces token
+  by token: a short plan, then the name of the tool to call with its arguments, or a
+  reply. For the agent the visitor talks to, the grammar is built from the request's own
+  tools, so every call names a real tool with valid arguments and ids. The site's other
+  agents share one fixed grammar, and NoKey keeps only their calls of the request's tools.
 - **Replies in the visitor's language.** NoKey tells each message's language from its
   script and common words, tags the message with it, and repeats the rule after each tool
   result, where small models drift to English.
-- **Fast answers.** The model reads the site's instructions while the page loads, from a
+- **A head start.** The model reads the site's instructions while the page loads, from a
   published prime file, so the first message does not wait for them. Facts that don't
   change are read once; what changes (here, the current order) comes with each message.
-  Earlier answers go back to the model exactly as it wrote them, so it reuses its cache
-  instead of reading the conversation again.
+  Within a chat, earlier answers go back to the model exactly as it wrote them, so it
+  reuses its cache instead of reading the conversation again.
 - **Progress the page can show.** `nokey:progress` events say whether the model is reading,
-  planning (with its plan so far), calling a tool, or writing.
-- **Guards for small models.** A repeated tool call becomes a reply, a reply cut off before
-  its JSON closes still reaches the visitor, and emoji are taken out of replies.
+  planning (with its plan so far), calling a tool (`nokey_lookup` included) or writing,
+  and when NoKey checks the reply. No event carries the reply's text.
 - **One download for every site**, when the browser supports
   [Cross-Origin Storage](https://github.com/WICG/cross-origin-storage). Without it, each
   site downloads its own copy once.
 
-## Measurements
+## How NoKey grounds its answers
 
-On an ASUS TUF F15 laptop with an NVIDIA RTX 3050 Laptop GPU (4 GB) and 16 GB of memory,
-in Chrome, plugged in, with Qwen3 1.7B and Cô Ba's real agent network:
+A 1.7B model reads a question well, but it filters, compares and ranks records badly, and
+it sometimes writes a wrong price. So the model says what to look up, and NoKey's code does
+the filtering, the sorting and the checking. Nothing in it is written for a particular site
+or question, and the demo site answers no question with code of its own.
 
-| Test | Result |
-| --- | --- |
-| Model speed | 19–23 tokens/s writing, 120–180 tokens/s reading |
-| Instructions read ahead at page load | 17–45 s, once per visit, in the background |
-| Simple question ("Món nào không cay?") | first words after 2–3 s, full answer after 5–6 s |
-| Group order for 3 people | order filled after 4–5 s, reply complete after about 12 s |
-| Eight-question test in Vietnamese, English, French and Japanese, answered by the model alone | 5 right: soups, group order for 3, bill split, no fish sauce (French), payment (Japanese). 3 wrong: "not spicy" got the vegetarian list, and both "cheapest" questions named a dearer dish or a drink. |
-| Requests to other hosts during a chat | None. Only the one-time model download goes out. |
-| With a game running on the same GPU | 10–13 tokens/s writing, and the chat's animations stutter |
-| On battery | as low as 4–6 tokens/s writing |
-| Challenge conformance check | PASS (see Limits) |
+- **The data index.** NoKey reads every JSON tool result in the conversation, and the facts
+  a site gives it to read ahead. Each array of plain objects in them becomes a list of
+  records, named by its path, such as `menu` or `rooms`, with a kind for each field:
+  boolean, number, choice or text. Money in a text field, such as "$145.00 a night", also
+  becomes number fields when at least 80 percent of the records hold some.
+- **The lookup.** While the index holds a list, the model can call NoKey's own tool,
+  `nokey_lookup`, with a list, filters (`equals`, `notEquals`, `contains`, `notContains`,
+  `atLeast`, `atMost`), a number field to sort by, an order (smallest or largest first)
+  and a limit. NoKey runs the call in code and gives the model the records in the same
+  turn, with any records tied with the last one. A list or field that does not exist gets
+  an error that names the ones that do, and a call that matches nothing tells the model to
+  say so. The runtime never sees this tool.
+- **The reply check.** Before the visitor sees a reply, NoKey checks it against the site's
+  data:
+  - After a lookup, a reply that names records the lookup did not return is replaced by
+    the records it did return.
+  - Every money amount must appear in the site's data or in the visitor's messages, and an
+    amount on a line that names exactly one record must be one of that record's values.
+  - A reply with a wrong amount gets one retry, with the site's values for the records it
+    names. If an amount is still wrong, the model writes one sentence in the visitor's
+    language instead: it could not confirm the answer, and the page shows the details.
+- **Other guards.** A reply that repeats the previous turn's reply for a new message, or
+  only repeats the visitor's question, gets one retry with a note. A tool call that repeats
+  one already made for the same message gets the earlier result instead. A call with a
+  short code, such as a booking code, that nobody gave the conversation gets one retry with
+  a note. After the first generation, NoKey runs another only while one of 15 seconds fits
+  in the 80 seconds after the visitor's message, so the reply goes out inside the runtime's
+  90-second limit.
+- **Replies in pieces.** A checked reply goes to the runtime in short pieces, about 400
+  characters a second, so the chat types it out. Nothing reaches the page before the check.
+
+## Measured results
+
+The latest held-out run, on 29 December 2026
+([full report](eval/reports/2026-12-29T12-56-18-held-out.md)):
+
+- NoKey at commit `5d9b9fd`, with Qwen3 1.7B (`Qwen3-1.7B-q4f16_1-MLC`), in Chrome on an
+  ASUS TUF F15 laptop with an NVIDIA RTX 3050 Laptop GPU (4 GB) and 16 GB of memory,
+  plugged in, with the GPU at 18 percent load at the start. The harness marked the times
+  reliable, and the run valid: no NoKey example holds a test question.
+- 34 held-out questions on four sites, in Vietnamese, English, French and Japanese. Three
+  of the sites are the challenge's own examples, which this project did not write. These
+  questions were never used to tune NoKey, and the run was made once.
+
+| Site | Questions | Correct | Incomplete | Wrong | Off_Topic |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cơm Tấm Cô Ba, this demo | 10 | 5 | 1 | 1 | 3 |
+| Tidewhistle Guesthouse | 8 | 2 | 1 | 1 | 4 |
+| Marrow Point Harbor Tours | 8 | 1 | 2 | 1 | 4 |
+| Little Oven Pizza | 8 | 3 | 1 | 4 | 0 |
+| All four | 34 | 11 (32 %) | 5 | 7 | 11 |
+
+- **Scores.** A Correct reply holds every expected fact and no forbidden one, in the
+  question's language. An Incomplete one holds some expected facts, or says it is not sure.
+  A Wrong one holds a forbidden fact, a money amount the site's data does not have, or
+  another language. An Off_Topic one holds none of the expected facts and does not say it
+  is not sure. Every reply was in the question's language. By language, 2 of 8 Vietnamese,
+  4 of 8 English, 4 of 9 French and 1 of 9 Japanese questions were Correct.
+  [eval/README.md](eval/README.md) gives the exact rules.
+- **Times.** Of the 26 replies to questions that change nothing on the site, leaving out
+  the first question of each visit, 1 completed within 8 seconds, and their median was
+  23.7 s. The slowest of all 34 replies took 38.4 s, so none reached the runtime's
+  90-second limit.
+- **Requests.** The pages sent no request to any host but the site's own and the model
+  download hosts, Hugging Face and `raw.githubusercontent.com`.
+
+The project's targets for this run were no Wrong and no Off_Topic reply, at least 70
+percent Correct, half the information replies within 8 seconds, every reply within 90
+seconds, and no request to other hosts. The run met the last two targets and missed the
+first four.
+
+The dev reports in `eval/reports/` record runs on the other half of the questions, the half
+used to tune NoKey.
 
 ## Limits
 
+- **Many answers are still wrong or off the question.** In the held-out run, 7 of 34
+  replies were Wrong and 11 Off_Topic. The 1.7B model misreads or invents facts. It listed
+  dishes with pork when asked for dishes without, said a baby counts as a guest and then
+  quoted the rule that says it does not, said the gluten-free pizza is prepared apart when
+  the site says the kitchen is shared, repeated the visitor's question, or answered a
+  follow-up with its previous reply. Japanese did worst: 5 of its 9 replies were Off_Topic.
+- **The reply check sees only record names and money amounts.** A wrong yes or no about a
+  rule passes it. Names are checked only after a lookup in the same turn, so records the
+  model picks on its own are not checked.
+- **The lookup ran on one site only.** In the held-out run, 8 turns called `nokey_lookup`,
+  all on Cơm Tấm Cô Ba, which gives NoKey its menu to read ahead. On the three example
+  sites, the model never called it and answered filter and rank questions on its own.
+- **Most replies take more than 8 seconds.** WebLLM reuses its cache only for a request that
+  continues the conversation it holds. So each new chat, except the first after the page
+  loads, reads the site's whole prompt again: 3,100 to 4,800 tokens at 250 to 265 tokens a
+  second, or 10.5 to 19.6 s before the first token on the laptop above. A site tool result
+  of 900 to 2,600 tokens adds 5 to 14 s. Rewinding WebLLM's cache to the start that every
+  chat shares, so that a new chat reads only the new message, brought 9 of 26 dev replies
+  within 8 s. It also moved 3 Scores to worse and needs a patch to WebLLM, so NoKey does
+  not include it.
+- **Runs are not fully repeatable.** Decoding is greedy, but the model's input holds the
+  time and new request ids, so some replies change from one run to the next.
+- **Power and other programs.** The times above are for a plugged-in laptop with no other
+  program using the GPU. On battery, the first three questions of a dev run took 74 to 88
+  seconds each. With a game on the same GPU, 10 of 18 dev turns reached the runtime's
+  90-second limit.
 - The model runs only in browsers with WebGPU: Chrome or Edge on a computer. Phones and
   other browsers can use their own key in the settings.
 - Without Cross-Origin Storage, which browsers don't ship yet, each site downloads its own
   copy of the model.
-- A 1.7B model still makes mistakes, most often on questions that need a filter or a
-  comparison, such as "not spicy" or "cheapest". The site works out every price, fee and
-  share, and its confirmation dialog shows the real order before anything is placed.
-- Every answer comes from the model: the site answers no question with code of its own.
+- The site works out every price, fee and share, and its confirmation dialog shows the real
+  order before anything is placed.
 - The conformance check can't see a model in the browser, so it tests the page with a
   visitor's key. It passes, with a warning that says so.
-- Agent-to-agent calls between two NoKey sites are not tested yet.
+- Calls between partner sites, and questions that hand off to a partner, are not tested.
 
 ## Repository layout
 
-| Folder | What it is |
-| --- | --- |
-| `nokey/` | NoKey, the reusable component, with its tests |
-| `com-tam_agentified/` | The published demo site, with NoKey in `com-tam_agentified/nokey/` |
-| `com-tam/` | The restaurant's plain website, before it had an assistant |
+- `nokey/`: NoKey, the reusable library.
+  - `nokey.js` is its public interface, and `boot.js` the one-line installer.
+  - `worker.js` runs WebLLM in a Web Worker, and `vendor/` holds WebLLM itself.
+  - `src/` holds the modules by concern: `core/`, `engine/`, `prompt/`, `grounding/`,
+    `protocol/` and `ui/`. `tests/` holds their Node tests.
+- `com-tam_agentified/`: the published demo site.
+  - `js/` holds the page code, one concern per module, as the challenge's example sites
+    do: `app.js`, `restaurant-data.js`, `vietnam-time.js`, `prices.js`, `checks.js`,
+    `cart.js`, `order-rules.js`, `page-state.js` and `menu-page.js`.
+  - `chat-panel.js` opens the chat popup, and `chat-live.js` shows each step of a turn.
+  - `site.js`, `site-actions.js`, `bridge/`, `runtime/`, the network files and
+    `agent-manifest.json` stay at the site's root, as the agentify-website skill expects.
+  - `nokey/` is the copy of NoKey the site runs, which `npm run sync` keeps in step.
+- `com-tam/`: the restaurant's plain website, before it had an assistant.
+- `eval/`: the evaluation harness. `sites.json` names the four sites, `questions/` holds
+  their question sets, `src/` the runner and the scorer, and `reports/` the committed
+  reports. `work/`, which git ignores, holds the site copies, the Chrome profile and the raw
+  results.
+- `scripts/`: `sync-nokey.mjs`, which copies NoKey into the demo site, and the repository's
+  own tests.
+- `.github/workflows/pages.yml`: runs every test and the copy check, then publishes the
+  demo site.
 
 ## Run it locally
 
-Needs Node.js 22 or newer. The local server and the build checks come from the
-[challenge repository](https://github.com/cognizant-ai-labs/agentic-web), cloned inside this
-one (it is git-ignored):
+Needs Node.js 22.12 or newer and Git. The local server, the network build and the example
+sites come from the [challenge repository](https://github.com/cognizant-ai-labs/agentic-web),
+cloned inside this one (git ignores it):
 
 ```shell
 git clone https://github.com/iamnht-dev/AI-Agentic-Web-Challenge.git
 cd AI-Agentic-Web-Challenge
 git clone --depth 1 https://github.com/cognizant-ai-labs/agentic-web.git
-node agentic-web/skills/agentify-website/scripts/serve_site.mjs com-tam_agentified --port 8080
+npm ci
+npm run serve
 ```
 
 Open http://127.0.0.1:8080/ in Chrome or Edge, open the chat and choose a model.
 
-## Test
+## Commands
 
-```shell
-node agentic-web/skills/agentify-website/scripts/build_network.mjs com-tam_agentified/com_tam_co_ba.hocon --manifest com-tam_agentified/agent-manifest.json --check
-node --test "com-tam_agentified/tests/*.test.mjs" "nokey/tests/*.test.mjs"
-```
+| Command | What it does |
+| --- | --- |
+| `npm test` | Runs the tests of NoKey, the demo site, the harness and the scripts |
+| `npm run sync` | Copies NoKey's runtime files from `nokey/` into `com-tam_agentified/nokey/` |
+| `npm run sync:check` | Changes nothing, and fails naming each file of the copy that differs |
+| `npm run build:network -- --check` | Checks that the demo's network files are up to date with its HOCON file and manifest |
+| `npm run serve` | Serves the demo site at http://127.0.0.1:8080/ |
+| `npm run eval:prepare` | Makes working copies of the three example sites with NoKey added |
+| `npm run eval` | Asks the question sets through each site's chat in Chrome, and scores the replies |
 
-The tests use the real runtime and the real page code with a scripted model. They don't
-download a model.
+The tests use the real runtime and the real page code with a scripted model, so they need
+no GPU, no model and no Chrome. The deploy workflow runs `npm test` and
+`npm run sync:check` before it publishes the site. [eval/README.md](eval/README.md) explains
+how to prepare and run the evaluation, and its rules.
 
 ## License
 

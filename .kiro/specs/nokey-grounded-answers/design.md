@@ -573,3 +573,23 @@ These need a GPU and the downloaded model, so they are not part of `npm test`.
 - A held-out failure is reported as it is. A change made because of it needs a new held-out set before the next report.
 
 UI rendering (the live bubble), WebLLM loading and browser script order are not property-tested. Example tests and the browser runs above cover them.
+
+## Changes made during implementation
+
+The Dev_Set runs of tasks 12.2 and 12.3 changed the design in these places. The sections above stay as written; where they differ, these lines and the code hold.
+
+- **One fixed lookup grammar** (`30b6711`): `Lookup.grammar()` is one flat schema for every index (`list`, `field` and `sortBy` any text, `op` one of six, `value` a text or a number), not one `anyOf` branch per list, since each new grammar text took up to 21 s to compile; `LookupSchema.read()` checks each call against the index.
+- **The `order` key** (`4c82a81`, `cef8a82`): a call is `{list, filters, sortBy, order, limit}`, with `order` "smallest first" or "largest first" in place of `descending`, which the model set to true for "the cheapest"; the old `descending: true` still reads as largest first.
+- **The answer grammar always offers `nokey_lookup`** (`7c9d421`): the warmup compiles it on every site, code decides whether a lookup may run, and a lookup on an empty index gets an error; Property 4 holds for `ToolPrompt.answerSchema`, but the responder no longer drops the branch.
+- **Lookup forgiveness** (`ccc56a1`): a field name written another way, a `sortBy` that is not a number field, equals filters on one field (read as either value) and equals on a text that holds the value are read for their plain meaning, with a note; Properties 6 and 9 follow.
+- **The rows rule** (`ccc56a1`, `4c82a81`): the count line states the order ("1 record, sorted by price, smallest first:"), and the last line is "Reply from these records only: name the ones that answer the visitor's question, and no record that is not listed here."
+- **The lists rule** (`7c9d421`, `c55acbf`): while the index holds lists, each visitor message's note and the reminder after results that bring lists ask the model to call `nokey_lookup` before it picks, filters or ranks records.
+- **Echo guards** (`ccc56a1`, `4c82a81`): a reply that only repeats the visitor's question gets one retry with `ECHO_NOTE`, and a first line that only repeats it is dropped before the check (`Guards.withoutEcho`).
+- **Made-up values** (`4c82a81`): `grounding/given-values.js` finds short code-like values in site tool calls that no visitor message, tool result, page note, read-ahead fact or schema value gave, and such calls get one retry with a note.
+- **Shared grammars for sub-agents** (`8d5a04d`): `core/grammars.js` gives a page a fixed set of grammars, with one `ToolPrompt.agentSchema()` for every agent but the chat agent, since a sub-agent's own tools grammar filled WebLLM's 2 GB WebAssembly heap and aborted.
+- **Repeated calls** (`8d5a04d`, `5d9b9fd`): a call that repeats one made since the visitor's message gets its earlier result under the reply grammar at once (`Guards.repeatedResult`), and `REPEATED_CALL_NOTE` at a second repeat; the no-tools guard grammar is gone.
+- **A time budget per visitor message** (`8d5a04d`): `core/turn-clock.js` lets a generation after the first run only while 15 s fit before 80 s from the turn's start, and a late request starts under the reply grammar, so replies beat the Runtime's 90 s.
+- **The warm-up answer** (`0eeb1ad`): the opening says it is a warm-up no visitor wrote and is answered with `{"warmup": "done"}` under `PRIME_SCHEMA`, after a one-token generation that compiles the real answer grammar; with "Ready." there, new chats copied it.
+- **New-chat and date notes** (`0eeb1ad`): a chat's first visitor message after the primed opening starts with `Session.NEW_CHAT_NOTE`, and each visitor note starts with the visitor's date and time zone (`Session.dateNote()`), outside the part the reply check reads.
+- **Grammar bounds and restarts** (`7c9d421`): `plan` and `language` have no `maxLength`, which cut the demo's answer grammar compile from 14.7 s to 1.6 s, and a failed generation runs again once on a new engine (`Loader.retry`).
+- **More files than the layout shows**: `core/` also holds `answer-loop.js`, `guards.js`, `grammars.js` and `turn-clock.js`; `grounding/` holds `lookup-schema.js`, `record-fields.js` and `given-values.js`; `eval/src/` holds `turn-data.mjs`.
