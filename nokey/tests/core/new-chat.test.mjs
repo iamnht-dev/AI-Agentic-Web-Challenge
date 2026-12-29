@@ -124,3 +124,18 @@ test("the warmup compiles the grammar the first answer uses, also with no facts 
   assert.match(user, /\n\nLists that nokey_lookup can filter and sort:\n- menu \(/);
   assert.equal(primedUser(null, []), PRIME_USER);
 });
+
+test("while the index holds lists, each visitor message's note says to pick from them with nokey_lookup, once made", async () => {
+  const {menuSession} = await import("./scripted-model.mjs");
+  const {Language} = await import("../../src/prompt/language.js");
+  const session = menuSession();
+  session.clock = () => new Date("2027-01-02T03:00:00Z");
+  session.timeZone = () => "UTC";
+  const note = session.noteFor(1, "Món nào rẻ nhất?");
+  assert.equal(note, `The visitor's date today is Saturday 2027-01-02 (time zone UTC). ${Language.LISTS_RULE}`);
+  assert.equal(session.siteNoteFor(1, "Món nào rẻ nhất?"), "", "the site's part has no rule");
+  // Made once: the same words in later requests, as the cache needs.
+  session.index = new Session().index;
+  assert.equal(session.noteFor(1, "Món nào rẻ nhất?"), note);
+  assert.doesNotMatch(session.noteFor(2, "Xin chào"), /nokey_lookup/, "an empty index gets no rule");
+});

@@ -148,7 +148,10 @@ export class Session {
     } catch {
       date = "";
     }
-    const noted = {note: [date, site].filter(Boolean).join(" "), site: site};
+    // While the index holds lists, the model reads how to pick from them right by the
+    // message, the same words for every message (task 12.2).
+    const lists = this.index.isEmpty() ? "" : Language.LISTS_RULE;
+    const noted = {note: [date, lists, site].filter(Boolean).join(" "), site: site};
     this.notes.set(key, noted);
     return noted;
   }
