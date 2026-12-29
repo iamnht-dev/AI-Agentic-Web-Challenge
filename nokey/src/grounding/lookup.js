@@ -64,12 +64,13 @@ export class Lookup {
    * What the tool does and how to call it, for NoKey's instructions in the system
    * prompt. The words are fixed: lists and fields reach the model in notes next to the
    * data and in the grammar, so the system prompt stays the same as data arrives
-   * (Requirement 3.14).
+   * (Requirement 3.14). The order's words are short: a longer sentence, with examples
+   * of each order, changed the model's answers in turns that call no lookup.
    */
   static DESCRIPTION = [
     "nokey_lookup filters, sorts and limits the records of one list from the site's data, exactly.",
     "Call it before you answer a question that picks records by a field or ranks them, such as the ones that are or are not something, the cheapest or the largest, or those above or below a number: never compare or rank records yourself.",
-    "Its arguments are list, the list's name; filters, the tests that every record returned passes, each {field, op, value}; sortBy, a number field to order the records by, or \"\" to keep the list's order; order, \"smallest first\", as for the cheapest, the fewest or the lowest, or \"largest first\", as for the most expensive, the most or the highest; and limit, how many records to return, or 0 for all of them.",
+    "Its arguments are list, the list's name; filters, the tests that every record returned passes, each {field, op, value}; sortBy, a number field to order the records by, or \"\" to keep the list's order; order, \"largest first\" for the largest first, else \"smallest first\"; and limit, how many records to return, or 0 for all of them.",
     "The op is equals, notEquals, contains or notContains for a text or choice field; equals or notEquals with \"true\" or \"false\" for a boolean field; and equals, notEquals, atLeast or atMost with a number for a number field.",
     "A field <name>.amount1, amount2 or amount3 holds the first, second or third amount of money in the text field <name>.",
     "Records tied with the last one are returned too. A note after the site's data names its lists and their fields.",
