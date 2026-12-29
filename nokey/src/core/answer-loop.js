@@ -12,26 +12,32 @@ import { AnswerReader } from "../prompt/answer-reader.js";
 import { Language } from "../prompt/language.js";
 import { MessageConverter } from "../prompt/messages.js";
 import { ToolPrompt } from "../prompt/tool-prompt.js";
+import { Grammars } from "./grammars.js";
 import { Guards } from "./guards.js";
+import { TurnClock } from "./turn-clock.js";
 
 /**
  * Runs the generations for one request, as design.md's responder steps give them.
  *
- * 1. Each generation reads the conversation so far under a grammar: the request's site
- *    tools, nokey_lookup while a lookup is allowed, and a reply. After a guard that
- *    needs a reply alone, the grammar is the reply's.
+ * 1. Each generation reads the conversation so far under a grammar from Grammars.of(),
+ *    a fixed small set per page: the request's site tools, nokey_lookup and a reply for
+ *    the agent the visitor talks to, any tool for other agents. After a guard that
+ *    needs a reply alone, or in a request that starts late in its turn (TurnClock), the
+ *    grammar is the reply's.
  * 2. A call of nokey_lookup runs at once, in code, and the model gets its result and
  *    the reminder after results. At most MAX_LOOKUPS run in a request, errors included,
- *    and the grammar offers one only while a generation is left for the reply after it.
- * 3. Calls of the site's tools go to the Runtime, unless they repeat calls made since
- *    the visitor's message: then, once, the model gets REPEATED_CALL_NOTE, and its site
- *    tools leave the grammar.
+ *    and one runs only while a generation is left for the reply after it.
+ * 3. Calls of the site's tools go to the Runtime, unless they all repeat calls made
+ *    since the visitor's message: then the model gets their earlier results
+ *    (Guards.repeatedResult()), under the same grammar, and after a second repeat in the
+ *    request, REPEATED_CALL_NOTE under the reply grammar.
  * 4. A reply goes through Guards.review(), after a "checking" progress event. Every
  *    reply the loop settles on, NoKey's own included, comes after such an event, and a
  *    fallback sentence after one of its own (Requirement 4.8).
  *
  * A request runs at most MAX_GENERATIONS generations, the fallback sentence and any
- * that failed included, so a guard asks again only while one is left. When the
+ * that failed included, and after its first, only those that fit in the turn's time
+ * budget (TurnClock.fits()), so a guard asks again only while one is left. When the
  * grammar with nokey_lookup fails, as one that does not compile would, the request
  * goes on without the lookup. Either way, the engine is replaced first, when the loop
  * has a restart function, and any other failed generation runs again on the new engine,
@@ -65,8 +71,9 @@ export class AnswerLoop {
    * :param stopped: Tells whether the request was aborted or its response cancelled.
    * :param restart: Replaces the engine after a generation failed on it: a function that
    *   gives a promise of a new engine. Without it, generations go on with the same one.
+   * :param clock: The turn's TurnClock, or null for a turn with no time budget.
    */
-  constructor({session, engine, generate, context, progress, record, stopped, restart = null}) {
+  constructor({session, engine, generate, context, progress, record, stopped, restart = null, clock = null}) {
     this.session = session;
     this.engine = engine;
     this.generate = generate;
@@ -75,14 +82,15 @@ export class AnswerLoop {
     this.record = record;
     this.stopped = stopped;
     this.restart = restart;
+    this.clock = clock ?? new TurnClock(null);
 
     /**
-     * The conversation the next generation reads, the site tools its grammar offers,
-     * and "answer" for the whole answer grammar or "reply" for the reply's.
+     * The conversation the next generation reads, and "answer" for the whole answer
+     * grammar or "reply" for the reply's. A request that starts late in its turn must
+     * end it, so it replies at once.
      */
     this.sent = context.messages;
-    this.offered = context.tools;
-    this.mode = "answer";
+    this.mode = this.clock.late() ? "reply" : "answer";
 
     /**
      * The generations run, the results of the lookups run, the guards that asked the
@@ -100,12 +108,15 @@ export class AnswerLoop {
   }
 
   /**
-   * The generations still allowed in this request.
+   * The generations still allowed in this request: at most MAX_GENERATIONS in all, and
+   * after the first, only those that fit in the turn's time budget.
    *
    * :return: The number.
    */
   get left() {
-    return AnswerLoop.MAX_GENERATIONS - this.generations;
+    const count = AnswerLoop.MAX_GENERATIONS - this.generations;
+    const fit = this.generations === 0 ? Math.max(this.clock.fits(), 1) : this.clock.fits();
+    return Math.max(0, Math.min(count, fit));
   }
 
   /**
@@ -120,8 +131,12 @@ export class AnswerLoop {
    */
   async run() {
     while (this.left > 0) {
+      // A request the Runtime gave up on, as at its time limit, gets no generation.
+      if (this.stopped()) {
+        return null;
+      }
       const lookup = this.lookupSchema();
-      const schema = this.mode === "reply" ? ToolPrompt.replySchema() : ToolPrompt.answerSchema(this.offered, lookup);
+      const schema = Grammars.of(this.mode, this.context.tools, this.context.chat !== false, lookup !== null);
       const step = await this.generation(schema, lookup !== null);
       if (step === null) {
         return null;
@@ -144,9 +159,7 @@ export class AnswerLoop {
    * Give nokey_lookup's grammar for the next generation: in the whole answer grammar,
    * until the lookup grammar fails. It is there in every such generation of the page,
    * whatever the index holds and however many lookups ran, so the answer grammar's text
-   * stays the same: WebLLM's grammar compiler keeps every grammar it compiled, and each
-   * with a site's tools takes a few hundred megabytes, so a second one can exhaust the
-   * WebAssembly memory ("Aborted()"). Code decides whether a call may run
+   * stays the same, as Grammars notes. Code decides whether a call may run
    * (lookupAllowed), and an empty index gets the lookup's error, which names no list.
    *
    * :return: The schema, from Lookup.grammar(), or null.
@@ -294,8 +307,10 @@ export class AnswerLoop {
 
   /**
    * Take calls of the site's tools for the Runtime. Calls that all repeat calls made
-   * since the visitor's message get, once, REPEATED_CALL_NOTE: the result is already in
-   * the conversation, so the model replies, or looks the data up, with no site tool.
+   * since the visitor's message do not go to the Runtime: the first time, the model gets
+   * their earlier results, as Guards.repeatedResult() writes them, under the same
+   * grammar, so it can reply, look the data up or call another tool; the second time in
+   * the request, REPEATED_CALL_NOTE under the reply grammar, so it does not loop.
    * Calls with a code-like value that nobody gave, as GivenValues.invented() finds in
    * the context's given words, get, once, GivenValues.note(), under the whole answer
    * grammar, so the model asks the visitor for it; its next answer goes as it is.
@@ -304,12 +319,13 @@ export class AnswerLoop {
    * :return: AGAIN, or the outcome.
    */
   calls({result, answer, entry}) {
-    if (!this.used.has("repeated-call") && this.left >= 1
-      && MessageConverter.repeatsEarlierCall(this.context.request.messages, answer.calls)) {
+    const messages = this.context.request.messages;
+    if (this.left >= 1 && MessageConverter.repeatsEarlierCall(messages, answer.calls)) {
+      const again = this.used.has("repeated-call");
       this.used.add("repeated-call");
-      entry.guard = "repeated-call";
-      this.offered = [];
-      this.again(result.raw, Guards.note(Guards.REPEATED_CALL_NOTE, this.context.visitor), "answer");
+      entry.guard = again ? "repeated-call-reply" : "repeated-call";
+      this.again(result.raw, again ? Guards.note(Guards.REPEATED_CALL_NOTE, this.context.visitor)
+        : Guards.repeatedResult(answer.calls, messages, this.context.visitor), again ? "reply" : this.mode);
       this.progress({phase: "reading", afterTool: true});
       return AnswerLoop.AGAIN;
     }
@@ -364,7 +380,7 @@ export class AnswerLoop {
   }
 
   /**
-   * Ask for the fallback sentence under ToolPrompt.fallbackSchema(), after FALLBACK_NOTE
+   * Ask for the fallback sentence under its grammar, ToolPrompt.fallbackSchema(), after FALLBACK_NOTE
    * (Requirement 4.7), and take it as Guards.fallbackReply() says. When its generation
    * fails, the reply is UNCONFIRMED, and the cache plan is cleared, since what the
    * engine's cache holds is then unknown.
@@ -374,7 +390,7 @@ export class AnswerLoop {
   async fallback() {
     let step;
     try {
-      step = await this.generation(ToolPrompt.fallbackSchema(), false);
+      step = await this.generation(Grammars.of("fallback", this.context.tools, this.context.chat !== false), false);
     } catch (error) {
       this.session.transcript = [];
       this.progress({phase: "checking"});

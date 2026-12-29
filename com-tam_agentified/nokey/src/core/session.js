@@ -80,6 +80,12 @@ export class Session {
     this.chatSystem = null;
 
     /**
+     * When the current turn started, in milliseconds, from startTurn(), or null before
+     * the first request.
+     */
+    this.turnStartedAt = null;
+
+    /**
      * The browser's clock and the visitor's time zone, for the date in the page's note.
      * Tests put fixed ones in their place.
      */
@@ -240,6 +246,26 @@ export class Session {
     const visitor = messages.filter((message) => message?.role === "user").length;
     const answered = messages.some((message) => message?.role === "assistant");
     return visitor === 1 && !answered && this.isChatAgent(request);
+  }
+
+  /**
+   * Keep when the current turn started, for its time budget (TurnClock). A request of
+   * the agent the visitor talks to that ends with the visitor's message starts a turn;
+   * every other request, after a tool's result or from another agent, is part of the
+   * turn that started last.
+   *
+   * :param request: The request's JSON body, after absorb().
+   * :param at: When the request came, in milliseconds.
+   * :return: When its turn started.
+   */
+  startTurn(request, at) {
+    const messages = Session.messagesOf(request);
+    const last = messages[messages.length - 1];
+    if (this.turnStartedAt === null || this.turnStartedAt === undefined
+      || (last?.role === "user" && this.isChatAgent(request))) {
+      this.turnStartedAt = at;
+    }
+    return this.turnStartedAt;
   }
 
   /**

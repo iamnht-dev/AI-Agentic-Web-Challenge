@@ -194,7 +194,7 @@ export class NoKey {
     }
     NoKey.#router = new Router({
       nativeFetch: window.fetch.bind(window),
-      respond: (init) => NoKey.#responder.chat(init),
+      respond: (init, receivedAt) => NoKey.#responder.chat(init, receivedAt),
     });
     window.fetch = (input, init) => NoKey.#router.fetch(input, init);
     // Reachable from the browser console, to see each step's timing.

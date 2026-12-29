@@ -18,6 +18,7 @@ import { AnswerLoop } from "./answer-loop.js";
 import * as Generator from "./generator.js";
 import { Guards } from "./guards.js";
 import { Session } from "./session.js";
+import { TurnClock } from "./turn-clock.js";
 import { rememberPrompt } from "./warmup.js";
 
 /**
@@ -43,12 +44,16 @@ export class Responder {
    * :param restart: Replaces the engine after a generation failed on it, as AnswerLoop
    *   does: a function that gives a promise of the new engine, which engine() then
    *   gives. Without it, generations go on with the same engine.
+   * :param now: The clock of the turns' time budget (TurnClock): a function that gives
+   *   the time in milliseconds, performance.now() unless a test gives another.
    */
   constructor({session, engine, model, notReady, readyText, failed = () => {}, status = Status,
-    generate = Generator.generate, sleep = Responder.sleep, hidden = Responder.hidden, restart = null}) {
+    generate = Generator.generate, sleep = Responder.sleep, hidden = Responder.hidden, restart = null,
+    now = () => performance.now()}) {
     this.session = session;
     this.engine = engine;
     this.restart = restart;
+    this.now = now;
     this.model = model;
     this.notReady = notReady;
     this.readyText = readyText;
@@ -155,9 +160,11 @@ export class Responder {
    * when this browser has no WebGPU or its body is not JSON, else pass it to respond().
    *
    * :param init: fetch()'s second argument, with the request's JSON body and signal.
+   * :param receivedAt: When the router received the request, on the clock's time, or
+   *   undefined for now.
    * :return: A promise of {response, done}, as respond() gives.
    */
-  chat(init) {
+  chat(init, receivedAt) {
     if (!navigator.gpu) {
       return Promise.resolve(Responder.finished(Responder.refusal("This browser can't run an AI model on its own: it has no WebGPU. Use a recent Chrome or Edge on a computer.")));
     }
@@ -167,7 +174,7 @@ export class Responder {
     } catch {
       return Promise.resolve(Responder.finished(Responder.refusal("NoKey could not read this request.")));
     }
-    return this.respond(request, init && init.signal);
+    return this.respond(request, init && init.signal, receivedAt);
   }
 
   /**
@@ -176,16 +183,20 @@ export class Responder {
    * :param request: The request's JSON body.
    * :param signal: The request's abort signal, or undefined. When it aborts, as when
    *   the visitor starts a new chat, the generation stops and nothing more goes out.
+   * :param receivedAt: When the router received the request, on the clock's time, or
+   *   undefined for now. A request with the visitor's message starts the turn's time
+   *   budget (Session.startTurn()).
    * :return: A promise of {response, done}: the streamed response, and a promise that
    *   settles when the answer is complete.
    */
-  async respond(request, signal) {
+  async respond(request, signal, receivedAt) {
     // A new chat starts again from the facts read ahead; then this request's tool
     // results join the Data_Index.
     if (this.session.isNewChat(request)) {
       this.session.reset();
     }
     this.session.absorb(request);
+    const turnStartedAt = this.session.startTurn(request, Number.isFinite(receivedAt) ? receivedAt : this.now());
     if (!this.engine()) {
       return Responder.finished(Responder.stream({kind: "reply", text: this.notReady()}));
     }
@@ -208,6 +219,7 @@ export class Responder {
         "X-Nsdeploy-LLM-Route": "nokey-on-device",
       },
     });
+    context.turnStartedAt = turnStartedAt;
     return {response: response, done: this.answer(context, output, signal)};
   }
 
@@ -335,6 +347,7 @@ export class Responder {
       record: (step) => this.record(step),
       stopped: stopped,
       restart: this.restart,
+      clock: new TurnClock(context.turnStartedAt ?? null, this.now),
     });
     let outcome = null;
     let failure = null;

@@ -337,8 +337,9 @@ function rawOf(answer) {
  *   grammar is the whole answer's, fewer than MAX_LOOKUPS ran, errors included, and two
  *   generations are left. An offered lookup runs. One not offered gets a note and the
  *   reply grammar, or, with no generation left, UNCONFIRMED.
- * - Calls that repeat the request's earlier call get, once and while a generation is
- *   left, a note and the whole answer grammar. Other calls go to the Runtime.
+ * - Calls that repeat the request's earlier call, while a generation is left, get the
+ *   earlier result under the same grammar the first time, and a note and the reply
+ *   grammar after that. Other calls go to the Runtime.
  * - A reply that names a record no lookup returned, after a lookup that ran, becomes the
  *   rows of the last lookup that ran, or, when it returned none, gets one more try under
  *   the reply grammar while a generation is left, and then UNCONFIRMED. Any other reply
@@ -371,9 +372,9 @@ function play(script, index, history) {
       continue;
     }
     if (answer.kind === "calls") {
-      if (answer.repeat && history && !used.has("repeated-call") && left >= 1) {
+      if (answer.repeat && history && left >= 1) {
+        mode = used.has("repeated-call") ? "reply" : mode;
         used.add("repeated-call");
-        mode = "answer";
         continue;
       }
       return end({kind: "calls", calls: answer.calls});

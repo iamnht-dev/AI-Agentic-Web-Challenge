@@ -18,9 +18,9 @@ export class Router {
   /**
    * :param nativeFetch: The browser's own fetch(), bound to window, for every request
    *   that is not for NoKey.
-   * :param respond: Answers one chat-completions request, given fetch()'s init, with a
-   *   promise of {response, done}: the response, and a promise that settles when the
-   *   answer is complete.
+   * :param respond: Answers one chat-completions request, given fetch()'s init and the
+   *   time it came (performance.now()), with a promise of {response, done}: the
+   *   response, and a promise that settles when the answer is complete.
    */
   constructor({nativeFetch, respond}) {
     this.nativeFetch = nativeFetch;
@@ -76,8 +76,10 @@ export class Router {
       }));
     }
     // The response comes back as soon as the model starts writing, but the next request
-    // waits until this one's answer is complete.
-    const job = this.queue.then(() => this.respond(init));
+    // waits until this one's answer is complete. respond() gets the time the request
+    // came, since its turn's time budget runs while it waits.
+    const receivedAt = performance.now();
+    const job = this.queue.then(() => this.respond(init, receivedAt));
     this.queue = job.then((started) => started.done).catch(() => {});
     return job.then((started) => started.response);
   }

@@ -158,20 +158,44 @@ export class ToolPrompt {
   }
 
   /**
-   * Build the branch of an answer that calls one tool: the plan, "next" with the tool's
-   * name, then 1 to `most` calls of that tool.
+   * Build the answer grammar of an agent that is not the one the visitor talks to, such
+   * as one the site's agents call. Its text is the same for every agent and every page:
+   * a call names any tool, with any JSON object as its arguments, then nokey_lookup's
+   * branch and the reply's. WebLLM's grammar compiler keeps every grammar it compiled,
+   * and each grammar with a site's tools takes a few hundred megabytes of its 2 GB
+   * WebAssembly memory, so one more per agent can exhaust it ("Aborted()"). The tools'
+   * arguments are still in the instructions, and AnswerReader.read() keeps only calls
+   * of the request's tools.
    *
-   * :param name: The tool's name.
+   * :param lookupSchema: The schema of nokey_lookup's arguments, from Lookup.grammar(),
+   *   or null.
+   * :return: The schema.
+   */
+  static agentSchema(lookupSchema = null) {
+    const branches = [ToolPrompt.callBranch({type: "string"}, {type: "object", additionalProperties: true}, ToolPrompt.MAX_CALLS)];
+    if (lookupSchema !== null && typeof lookupSchema === "object") {
+      branches.push(ToolPrompt.callBranch(Lookup.NAME, lookupSchema, ToolPrompt.MAX_LOOKUP_CALLS));
+    }
+    return {anyOf: [...branches, ToolPrompt.replySchema()]};
+  }
+
+  /**
+   * Build the branch of an answer that calls one tool: the plan, "next" with the tool's
+   * name, then 1 to `most` calls of that tool. A name that is a schema, as
+   * agentSchema() gives, lets the call name any tool.
+   *
+   * :param name: The tool's name, or the schema of any name.
    * :param args: The schema of its arguments.
    * :param most: The most calls in one answer.
    * :return: The object schema.
    */
   static callBranch(name, args, most) {
+    const named = typeof name === "string" ? {const: name} : name;
     return {
       type: "object",
       properties: {
         plan: ToolPrompt.PLAN,
-        next: {const: name},
+        next: named,
         tool_calls: {
           type: "array",
           minItems: 1,
@@ -179,7 +203,7 @@ export class ToolPrompt {
           items: {
             type: "object",
             properties: {
-              name: {const: name},
+              name: named,
               arguments: args,
             },
             required: ["name", "arguments"],

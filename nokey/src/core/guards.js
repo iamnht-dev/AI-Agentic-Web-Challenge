@@ -10,6 +10,7 @@ import { Lookup } from "../grounding/lookup.js";
 import { Numbers } from "../grounding/numbers.js";
 import { ReplyCheck } from "../grounding/reply-check.js";
 import { AnswerReader } from "../prompt/answer-reader.js";
+import { CompactText } from "../prompt/compact.js";
 import { Language } from "../prompt/language.js";
 import { MessageConverter } from "../prompt/messages.js";
 
@@ -24,9 +25,44 @@ export class Guards {
   static UNCONFIRMED = "I could not confirm this answer. The page shows the details.";
 
   /**
-   * The note after a call that repeats one made since the visitor's message.
+   * The note after a second call, in one request, that repeats one made since the
+   * visitor's message: the model then replies under the reply grammar.
    */
   static REPEATED_CALL_NOTE = "That tool already ran with these arguments, and its result is above. Do not call it again. Reply to the visitor now.";
+
+  /**
+   * What the model reads as the result of a call that repeats one made since the
+   * visitor's message, in place of a second run (repeatedResult()).
+   */
+  static SAME_RESULT = "The same as its result above: that call already ran with these arguments for this message, so it did not run again.";
+
+  /**
+   * The most characters of an earlier result that repeatedResult() gives again. A
+   * longer one stays where it is, above, so the conversation does not outgrow the
+   * model's context window.
+   */
+  static REPEAT_RESULT_CHARS = 800;
+
+  /**
+   * Answer calls that all repeat calls made since the visitor's message from their
+   * earlier results, in place of a second run by the Runtime: for each call, "Result of
+   * <tool>:" with SAME_RESULT and, when it is short, the earlier result again; then the
+   * reminder after results, in the visitor's language.
+   *
+   * :param calls: The calls, as {name, arguments}.
+   * :param messages: The request's messages, which hold the earlier results.
+   * :param visitor: The visitor's latest message.
+   * :return: The text for the model.
+   */
+  static repeatedResult(calls, messages, visitor) {
+    const parts = calls.map((call) => {
+      const earlier = MessageConverter.earlierResult(messages, call);
+      const compact = earlier === null ? "" : CompactText.of(earlier);
+      const body = compact !== "" && compact.length <= Guards.REPEAT_RESULT_CHARS ? `\n${compact}` : "";
+      return `Result of ${call.name}:\n${Guards.SAME_RESULT}${body}`;
+    });
+    return `${parts.join("\n\n")}\n\n${Language.reminder(visitor, true)}`;
+  }
 
   /**
    * The note after a reply that repeats the last turn's reply for a new message

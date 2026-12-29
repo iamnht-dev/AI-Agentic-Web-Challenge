@@ -321,4 +321,35 @@ export class MessageConverter {
     }
     return true;
   }
+
+  /**
+   * Find the result of the latest call, since the visitor's last message, of the same
+   * tool with the same arguments as a call, as repeatsEarlierCall() matches them.
+   *
+   * :param messages: The request's messages, in the Runtime's format.
+   * :param call: The call, as {name, arguments}.
+   * :return: The result's text, as the tool message holds it, or null when none.
+   */
+  static earlierResult(messages, call) {
+    const key = `${call.name}:${MessageConverter.canonical(call.arguments)}`;
+    const results = new Map();
+    for (let index = (messages || []).length - 1; index >= 0; index -= 1) {
+      const message = messages[index];
+      if (message.role === "user") {
+        break;
+      }
+      if (message.role === "tool") {
+        results.set(message.tool_call_id, MessageConverter.text(message.content));
+      } else if (message.role === "assistant" && Array.isArray(message.tool_calls)) {
+        for (const made of message.tool_calls) {
+          const fn = made.function || {};
+          const same = `${fn.name}:${MessageConverter.canonical(MessageConverter.parsedArguments(fn.arguments))}` === key;
+          if (same && results.has(made.id)) {
+            return results.get(made.id);
+          }
+        }
+      }
+    }
+    return null;
+  }
 }
