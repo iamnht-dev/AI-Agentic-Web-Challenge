@@ -2,11 +2,14 @@
 // Data_Index, with no browser dependencies so Node tests can run it.
 //
 // The model writes each lookup call as JSON under a JSON schema it cannot step outside
-// of. The schema comes from the Data_Index, so a call can only name a list the index
-// holds, that list's fields, and the operators and values each field's kind takes. The
-// lists reach the model through this grammar and through notes next to the data, never
-// through the system prompt, which stays the same as data arrives. Lookup.run() checks
-// each call again, since a call can also come from elsewhere, such as a test.
+// of. That schema is the same text for every index: WebLLM keeps one compiled grammar,
+// keyed by the schema's text, and its grammar engine compiles each new text for 5 to 20
+// seconds and keeps every grammar it compiled, until its memory runs out. A schema that
+// named the index's lists and fields changed the whole answer grammar each time a tool
+// result brought a list. So the lists reach the model only through notes next to the
+// data, never through the grammar or the system prompt, and read() checks each call
+// against the index: a list or field the index lacks gets an error that names what it
+// holds (Requirement 3.12), which the model reads before it tries again.
 import { Numbers } from "./numbers.js";
 import { RecordFields } from "./record-fields.js";
 
@@ -32,9 +35,10 @@ import { RecordFields } from "./record-fields.js";
  * Text fields take no atLeast or atMost: Requirement 3.6 compares only numbers that way,
  * and the money in a text is compared through its amount fields.
  *
- * The schema is an anyOf with one branch per list. The list's name comes first, so it
- * decides which fields the rest of the call may name. The schema uses only keywords that
- * ToolPrompt.SCHEMA_KEYWORDS keeps.
+ * The schema is fixed, as the module notes: list, field and sortBy are any text, op is
+ * one of OPS, and value is a text or a number. It holds every key in the order above,
+ * and uses only keywords that ToolPrompt.SCHEMA_KEYWORDS keeps. Which names and values
+ * fit the index is read()'s check, as below.
  *
  * read() checks a call against the index and gives it as Lookup.run() uses it. Where the
  * meaning is plain, it takes more than the schema does: no filters, or null, for none; no
@@ -59,12 +63,6 @@ export class LookupSchema {
   };
 
   /**
-   * The operators of a choice field that take one of its values. Its other operators
-   * take any text.
-   */
-  static EXACT = ["equals", "notEquals"];
-
-  /**
    * The most filters in one call, and the largest limit.
    */
   static MAX_FILTERS = 4;
@@ -86,81 +84,52 @@ export class LookupSchema {
   static KEYS = ["list", "filters", "sortBy", "descending", "limit"];
 
   /**
-   * Build the schema of a call's arguments, as the class notes.
+   * Every operator a filter can name, in the order of OPERATORS.
+   */
+  static OPS = ["equals", "notEquals", "contains", "notContains", "atLeast", "atMost"];
+
+  /**
+   * Build the schema of a call's arguments, as the class notes. It is the same for every
+   * index that holds a list, so the answer grammar's text stays the same as data arrives.
    *
    * :param index: The Data_Index.
-   * :return: {anyOf: [one branch per list, in the order of index.lists()]}, or null when
-   *   the index holds no list, since then there is nothing to look up.
+   * :return: The schema, from fixed(), or null when the index holds no list, since then
+   *   there is nothing to look up.
    */
   static of(index) {
-    const lists = index.lists();
-    return lists.length === 0 ? null : {anyOf: lists.map((list) => LookupSchema.branch(list))};
+    return index.lists().length === 0 ? null : LookupSchema.fixed();
   }
 
   /**
-   * Build the branch of one list.
+   * Build the fixed schema of a call's arguments, as the class notes. Each call gives a
+   * new copy, so a caller that changes it changes no other grammar.
    *
-   * :param list: The list, as DataIndex.list() gives it.
-   * :return: The object schema of a call on that list. A list with no fields takes only
-   *   an empty filters array.
+   * :return: The object schema.
    */
-  static branch(list) {
-    const filters = list.fields.flatMap((field) => LookupSchema.filtersOf(field));
-    const numbers = list.fields.filter((field) => field.kind === "number").map((field) => field.name);
+  static fixed() {
     return {
       type: "object",
       properties: {
-        list: {const: list.name},
-        filters: filters.length > 0
-          ? {type: "array", maxItems: LookupSchema.MAX_FILTERS, items: {anyOf: filters}}
-          : {type: "array", maxItems: 0},
-        // A number field named "" cannot be sorted by: "" keeps the list's order.
-        sortBy: {type: "string", enum: [...new Set(["", ...numbers])]},
+        list: {type: "string"},
+        filters: {
+          type: "array",
+          maxItems: LookupSchema.MAX_FILTERS,
+          items: {
+            type: "object",
+            properties: {
+              field: {type: "string"},
+              op: {type: "string", enum: [...LookupSchema.OPS]},
+              value: {anyOf: [{type: "string"}, {type: "number"}]},
+            },
+            required: ["field", "op", "value"],
+            additionalProperties: false,
+          },
+        },
+        sortBy: {type: "string"},
         descending: {type: "boolean"},
         limit: {type: "integer", minimum: 0, maximum: LookupSchema.MAX_LIMIT},
       },
       required: [...LookupSchema.KEYS],
-      additionalProperties: false,
-    };
-  }
-
-  /**
-   * Build the filter schemas of one field: one for each group of its operators that
-   * take the same values, as the class notes.
-   *
-   * :param field: One of a list's fields.
-   * :return: The object schemas of the field's filters.
-   */
-  static filtersOf(field) {
-    const ops = LookupSchema.operators(field);
-    if (field.kind === "boolean") {
-      return [LookupSchema.filter(field.name, ops, {type: "string", enum: ["true", "false"]})];
-    }
-    if (field.kind === "number") {
-      return [LookupSchema.filter(field.name, ops, {type: "number"})];
-    }
-    if (field.kind === "choice") {
-      return [
-        LookupSchema.filter(field.name, LookupSchema.EXACT, {type: "string", enum: [...field.values]}),
-        LookupSchema.filter(field.name, ops.filter((op) => !LookupSchema.EXACT.includes(op)), {type: "string"}),
-      ];
-    }
-    return [LookupSchema.filter(field.name, ops, {type: "string"})];
-  }
-
-  /**
-   * Build the schema of one filter.
-   *
-   * :param name: The field's name.
-   * :param ops: The operators it may use.
-   * :param value: The schema of the value they take.
-   * :return: The object schema {field, op, value}.
-   */
-  static filter(name, ops, value) {
-    return {
-      type: "object",
-      properties: {field: {const: name}, op: {type: "string", enum: [...ops]}, value: value},
-      required: ["field", "op", "value"],
       additionalProperties: false,
     };
   }

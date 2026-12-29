@@ -39,9 +39,10 @@ import { RecordFields } from "./record-fields.js";
  * value, as the site wrote them, in the list's order. It leaves out the amount fields,
  * whose text is there, and for a record with a Record_Name, the field that gives the name
  * and the id, since a reply names records by their Record_Name. With no record, the text
- * says so and ends with NONE_MATCH. A call that LookupSchema.read() refuses, such as one naming a list or a
- * field the index lacks, gives an error text that names the index's lists, or the list's
- * fields (Requirement 3.12).
+ * says so and ends with NONE_MATCH. A call that LookupSchema.read() refuses, such as one
+ * naming a list or a field the index lacks, which the fixed grammar lets the model write,
+ * gives an error text that names the index's lists, or the list's fields (Requirement
+ * 3.12).
  */
 export class Lookup {
   /**
@@ -75,8 +76,9 @@ export class Lookup {
   static NONE_MATCH = "Tell the visitor that none match, and name no record.";
 
   /**
-   * Build the grammar of a call's arguments: an anyOf with one branch per list, as
-   * LookupSchema notes.
+   * Build the grammar of a call's arguments: the same schema for every index that holds
+   * a list, as LookupSchema notes, so the answer grammar's text does not change as data
+   * arrives. run() checks the names a call gives against the index.
    *
    * :param index: The Data_Index.
    * :return: The JSON schema, or null when the index holds no list.

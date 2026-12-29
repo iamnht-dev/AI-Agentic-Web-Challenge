@@ -252,23 +252,6 @@ test("amount fields filter and sort by the money in a text, and the text shows t
 });
 
 /**
- * The schema of a filter on one field, as the grammar writes it.
- *
- * :param name: The field's name.
- * :param ops: Its operators.
- * :param value: The schema of their value.
- * :return: The schema.
- */
-function filterSchema(name, ops, value) {
-  return {
-    type: "object",
-    properties: {field: {const: name}, op: {type: "string", enum: ops}, value: value},
-    required: ["field", "op", "value"],
-    additionalProperties: false,
-  };
-}
-
-/**
  * Every keyword a schema uses, at any depth.
  *
  * :param schema: The schema.
@@ -284,35 +267,59 @@ function keywordsOf(schema, found = new Set()) {
   return found;
 }
 
-test("the schema has one branch per list, with the operators and values of each field kind", () => {
+test("the schema is one fixed flat call for every index that holds a list", () => {
   assert.equal(Lookup.schema(new DataIndex()), null);
   const schema = Lookup.schema(RESTAURANT);
-  assert.deepEqual(schema.anyOf.map((branch) => branch.properties.list), [{const: "menu"}, {const: "cart.lines"}, {const: "cart.people"}]);
-  const texts = ["equals", "notEquals", "contains", "notContains"];
-  assert.deepEqual(schema.anyOf[0], {
+  assert.deepEqual(schema, {
     type: "object",
     properties: {
-      list: {const: "menu"},
-      filters: {type: "array", maxItems: 4, items: {anyOf: [
-        filterSchema("id", texts, {type: "string"}),
-        filterSchema("name", texts, {type: "string"}),
-        filterSchema("price", ["equals", "notEquals", "atLeast", "atMost"], {type: "number"}),
-        filterSchema("category", ["equals", "notEquals"], {type: "string", enum: ["rice", "side", "drink"]}),
-        filterSchema("category", ["contains", "notContains"], {type: "string"}),
-        filterSchema("spicy", ["equals", "notEquals"], {type: "string", enum: ["true", "false"]}),
-      ]}},
-      sortBy: {type: "string", enum: ["", "price"]},
+      list: {type: "string"},
+      filters: {type: "array", maxItems: 4, items: {
+        type: "object",
+        properties: {
+          field: {type: "string"},
+          op: {type: "string", enum: ["equals", "notEquals", "contains", "notContains", "atLeast", "atMost"]},
+          value: {anyOf: [{type: "string"}, {type: "number"}]},
+        },
+        required: ["field", "op", "value"],
+        additionalProperties: false,
+      }},
+      sortBy: {type: "string"},
       descending: {type: "boolean"},
       limit: {type: "integer", minimum: 0, maximum: 30},
     },
     required: ["list", "filters", "sortBy", "descending", "limit"],
     additionalProperties: false,
   });
-  const rooms = Lookup.schema(indexOf({rooms: ROOMS})).anyOf[0];
-  assert.deepEqual(rooms.properties.sortBy.enum, ["", "sleeps", "rates.amount1", "rates.amount2"]);
+  // The same text for other lists, so WebLLM reuses the grammar it compiled.
+  const rooms = Lookup.schema(indexOf({rooms: ROOMS}));
+  assert.equal(JSON.stringify(rooms), JSON.stringify(schema));
+  // Each call gives its own copy.
+  rooms.properties.limit.maximum = 5;
+  assert.equal(Lookup.schema(RESTAURANT).properties.limit.maximum, 30);
   // Every keyword is one that the grammar engine supports.
-  const unsupported = [...keywordsOf(schema), ...keywordsOf(rooms)].filter((key) => !ToolPrompt.SCHEMA_KEYWORDS.has(key));
+  const unsupported = [...keywordsOf(schema)].filter((key) => !ToolPrompt.SCHEMA_KEYWORDS.has(key));
   assert.deepEqual(unsupported, []);
+});
+
+test("the answer grammar's text stays the same as tool results bring new lists", () => {
+  const tools = ToolPrompt.usableTools([{type: "function", function: {name: "website_add_to_cart",
+    parameters: {type: "object", properties: {id: {type: "string", enum: ["suon", "tra-da"]}}, required: ["id"]}}}]);
+  const index = indexOf({menu: RESTAURANT.list("menu").records});
+  const first = JSON.stringify(ToolPrompt.answerSchema(tools, Lookup.schema(index)));
+  index.add("website_add_to_cart", {cart: {lines: RESTAURANT.list("cart.lines").records}});
+  index.add("website_get_rooms", {rooms: ROOMS});
+  assert.equal(index.lists().length, 3);
+  assert.equal(JSON.stringify(ToolPrompt.answerSchema(tools, Lookup.schema(index))), first);
+});
+
+test("the grammar lets a call name any list or field, and run() answers a wrong one with what exists", () => {
+  const result = Lookup.run(RESTAURANT, {list: "menu", filters: [{field: "cost", op: "atMost", value: 9000}], sortBy: "", descending: false, limit: 0});
+  assert.equal(result.ok, false);
+  assert.match(result.text, /^Error from nokey_lookup: the list menu has no field "cost"\. Its fields are: id \(text\), name \(text\), price \(number\), /);
+  // Texts the flat grammar allows for number and boolean fields are read as their values.
+  assert.deepEqual(names(RESTAURANT, "menu", [["price", "atMost", "8.000 ₫"]]), ["Trứng ốp la", "Trà đá"]);
+  assert.deepEqual(names(RESTAURANT, "menu", [["spicy", "equals", "true"]]), ["Cơm tấm sườn sả ớt"]);
 });
 
 test("listsNote names each list with its records and its fields' kinds", () => {

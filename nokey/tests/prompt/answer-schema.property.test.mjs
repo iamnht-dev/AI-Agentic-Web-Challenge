@@ -33,6 +33,7 @@ import test from "node:test";
 import * as fc from "fast-check";
 import { DataIndex } from "../../src/grounding/data-index.js";
 import { Lookup } from "../../src/grounding/lookup.js";
+import { LookupSchema } from "../../src/grounding/lookup-schema.js";
 import { ToolPrompt } from "../../src/prompt/tool-prompt.js";
 import { TOOLS } from "./sample-tools.mjs";
 
@@ -303,20 +304,6 @@ function namings(node, path = "") {
 }
 
 /**
- * Give the list names a lookup call's arguments can take: the const or enum of "list"
- * in each of their alternatives.
- *
- * :param args: The schema of the arguments.
- * :return: The names, in the schema's order.
- */
-function listChoices(args) {
-  return alternatives(args).flatMap((branch) => {
-    const list = branch?.properties?.list ?? {};
-    return Object.hasOwn(list, "const") ? [list.const] : Array.isArray(list.enum) ? list.enum : [];
-  });
-}
-
-/**
  * Pass a step's value to add() as it is, or as the text a tool result holds.
  *
  * :param step: The step, {value, asText}.
@@ -326,7 +313,10 @@ function passed({value, asText}) {
   return asText && typeof value !== "string" ? JSON.stringify(value) : value;
 }
 
-test("the answer grammar offers nokey_lookup exactly when the index holds a list, over exactly the index's lists", async () => {
+test("the answer grammar offers nokey_lookup exactly when the index holds a list, with the same arguments for every index", async () => {
+  // The lookup's arguments are one fixed schema, whatever lists the index holds, so the
+  // answer grammar's text changes with the index only when the branch comes or goes.
+  const FIXED = JSON.stringify(LookupSchema.fixed());
   assert.equal(Lookup.NAME, LOOKUP);
   const seen = {never: 0, noList: 0, emptied: 0, oneList: 0, manyLists: 0, fieldless: 0, noToolsReply: 0, noToolsLookup: 0, renderCruse: 0};
   await fc.assert(
@@ -357,7 +347,7 @@ test("the answer grammar offers nokey_lookup exactly when the index holds a list
           assert.deepEqual(namings(found[0]), [".properties.next", ".properties.tool_calls.items.properties.name"], where);
           const calls = found[0].properties.tool_calls;
           assert.ok(!(calls.maxItems < 1), where);
-          assert.deepEqual(listChoices(calls.items.properties.arguments), names, where);
+          assert.equal(JSON.stringify(calls.items.properties.arguments), FIXED, where);
         }
       }
       seen.never += Number(added.length === 0);
