@@ -373,7 +373,7 @@ function play(script, index, history) {
     }
     if (answer.kind === "calls") {
       if (answer.repeat && history && left >= 1) {
-        mode = used.has("repeated-call") ? "reply" : mode;
+        mode = "reply"; // the earlier result, under the reply grammar at once (task 12.3)
         used.add("repeated-call");
         continue;
       }

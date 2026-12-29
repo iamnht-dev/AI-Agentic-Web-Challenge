@@ -29,8 +29,8 @@ import { TurnClock } from "./turn-clock.js";
  *    and one runs only while a generation is left for the reply after it.
  * 3. Calls of the site's tools go to the Runtime, unless they all repeat calls made
  *    since the visitor's message: then the model gets their earlier results
- *    (Guards.repeatedResult()), under the same grammar, and after a second repeat in the
- *    request, REPEATED_CALL_NOTE under the reply grammar.
+ *    (Guards.repeatedResult()) under the reply grammar, and after another repeat in the
+ *    request, REPEATED_CALL_NOTE, still under the reply grammar.
  * 4. A reply goes through Guards.review(), after a "checking" progress event. Every
  *    reply the loop settles on, NoKey's own included, comes after such an event, and a
  *    fallback sentence after one of its own (Requirement 4.8).
@@ -307,10 +307,10 @@ export class AnswerLoop {
 
   /**
    * Take calls of the site's tools for the Runtime. Calls that all repeat calls made
-   * since the visitor's message do not go to the Runtime: the first time, the model gets
-   * their earlier results, as Guards.repeatedResult() writes them, under the same
-   * grammar, so it can reply, look the data up or call another tool; the second time in
-   * the request, REPEATED_CALL_NOTE under the reply grammar, so it does not loop.
+   * since the visitor's message do not go to the Runtime: the model gets their earlier
+   * results, as Guards.repeatedResult() writes them, under the reply grammar, so it
+   * replies from them; a repeat after that in the request, which only an answer outside
+   * the grammar can be, gets REPEATED_CALL_NOTE, still under the reply grammar.
    * Calls with a code-like value that nobody gave, as GivenValues.invented() finds in
    * the context's given words, get, once, GivenValues.note(), under the whole answer
    * grammar, so the model asks the visitor for it; its next answer goes as it is.
@@ -324,8 +324,11 @@ export class AnswerLoop {
       const again = this.used.has("repeated-call");
       this.used.add("repeated-call");
       entry.guard = again ? "repeated-call-reply" : "repeated-call";
+      // Under the same grammar, the model called the same tool again after the earlier
+      // result in 10 of 11 turns (task 12.2), so the earlier result comes under the reply
+      // grammar at once, which saves that generation (task 12.3).
       this.again(result.raw, again ? Guards.note(Guards.REPEATED_CALL_NOTE, this.context.visitor)
-        : Guards.repeatedResult(answer.calls, messages, this.context.visitor), again ? "reply" : this.mode);
+        : Guards.repeatedResult(answer.calls, messages, this.context.visitor), "reply");
       this.progress({phase: "reading", afterTool: true});
       return AnswerLoop.AGAIN;
     }

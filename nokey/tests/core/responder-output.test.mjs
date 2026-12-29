@@ -52,7 +52,7 @@ test("calls of the site's tools go to the Runtime, and calls that repeat earlier
   // The model's raw answer waits under the call's id for the next request.
   assert.equal(made.responder.session.memory.get(`call:${calls[0].id}`), call("website_add_to_cart", add));
   // The same call again, after its result, does not go to the Runtime: the model reads
-  // the earlier result under the same grammar, site tools and lookup included.
+  // the earlier result under the reply grammar, so it replies from it (task 12.3).
   const turn = request(
     {role: "user", content: "Thêm 2 phần cơm chay"},
     {role: "assistant", content: null, tool_calls: [{id: "c1", type: "function", function: {name: "website_add_to_cart", arguments: JSON.stringify(add)}}]},
@@ -65,13 +65,14 @@ test("calls of the site's tools go to the Runtime, and calls that repeat earlier
   const result = model.runs[1].messages.at(-1).content;
   assert.equal(result, Guards.repeatedResult([{name: "website_add_to_cart", arguments: add}], turn.messages, "Thêm 2 phần cơm chay"));
   assert.match(result, /^Result of website_add_to_cart:\nThe same as its result above: [^\n]+\nok: true\n\n\(Report only what the results say happened\./);
-  assert.equal(JSON.stringify(model.runs[1].schema), JSON.stringify(model.runs[0].schema));
-  assert.ok(offersLookup(model.runs[1].schema), "the lookup stays");
+  assert.equal(JSON.stringify(model.runs[1].schema), JSON.stringify(ToolPrompt.replySchema()));
+  assert.ok(offersLookup(model.runs[0].schema), "the first answer may look up");
   assert.equal(pieces(after).join(""), "Đã thêm 2 phần Cơm tấm chay.");
   assert.deepEqual(again.responder.steps.map((step) => step.guard), ["repeated-call", null]);
   assert.equal(again.responder.stats.repeats, 1);
-  // A second repeat in the request gets the note under the reply grammar, so the model
-  // does not loop; a long earlier result is not given again.
+  // A call answer after that, which only an answer outside the grammar can be, gets the
+  // note under the reply grammar, so the model does not loop; a long earlier result is
+  // not given again.
   const long = JSON.stringify({ok: true, text: "x".repeat(Guards.REPEAT_RESULT_CHARS)});
   turn.messages[3] = {role: "tool", tool_call_id: "c1", content: long};
   const loop = scripted(call("website_add_to_cart", add), call("website_add_to_cart", add), reply("Đã thêm."));
