@@ -16,7 +16,7 @@ No task may add a rule for a particular question or site (Requirement 1.1).
 
 ## Tasks
 
-- [ ] 1. Prepare the repository
+- [x] 1. Prepare the repository
   - [x] 1.1 Commit the spec and set the lookup prototype aside
     - Commit `.kiro/specs/nokey-grounded-answers/` first, so the next step cannot stash it.
     - Run `git stash push -u -m "lookup prototype" -- nokey com-tam_agentified`, so the code starts again from commit `76b5651`. The prototype covers `nokey/ground.js`, its test, and the lookup wiring in `nokey.js` and `translate.js`.
@@ -36,7 +36,7 @@ No task may add a rule for a particular question or site (Requirement 1.1).
     - In `.github/workflows/pages.yml`, run `npm ci`, `npm test` and `npm run sync:check` before the deploy job. They replace the `cmp` loop.
     - _Requirements: 11.1, 11.2_
 
-- [ ] 2. Split NoKey into `nokey/src/` without changing its behavior
+- [x] 2. Split NoKey into `nokey/src/` without changing its behavior
   - [x] 2.1 Move the pure prompt and protocol code out of `translate.js`
     - Create the prompt modules:
       - `src/prompt/tool-prompt.js` (`ToolPrompt`: tools, schemas, instructions)
@@ -84,7 +84,7 @@ No task may add a rule for a particular question or site (Requirement 1.1).
 - [x] 3. Checkpoint: NoKey's new layout
   - Ensure all tests pass and the browser check matches; ask the user if questions arise. Commit the reorganization.
 
-- [ ] 4. Move the Demo_Site's page code into `js/`
+- [x] 4. Move the Demo_Site's page code into `js/`
   - [x] 4.1 Create the data and helper modules
     - Move the static data and helpers out of `script.js`:
       - `js/restaurant-data.js`: menu, categories, hours, zones, limits, page fact ids
@@ -96,20 +96,20 @@ No task may add a rule for a particular question or site (Requirement 1.1).
     - Create `js/cart.js` (lines, add, set, totals, people, `splitBill`, `orderNote`), `js/order-rules.js` (`checkOrder`, `orderFrom`) and `js/page-state.js` (`getState`, `staticFacts`, `menuState`, `hoursState`, `deliveryState`, `factsIn`).
     - Add `category` to each menu record. Remove `menuLists` and `dishLists` from the state, from the read-ahead and from `bridge/bridge-actions.js`.
     - _Requirements: 1.4, 10.6_
-  - [~] 4.3 Create the page module and the app entry
+  - [x] 4.3 Create the page module and the app entry
     - Create `js/menu-page.js` (`MenuPage`: rendering, cart buttons, form, confirmation, `placeOrder`) and `js/app.js` (`App.page`).
     - Point `index.html` at `js/app.js` and delete `script.js`.
     - Update `site-actions.js`, `bridge/bridge-actions.js`, `site.js` and the tests to import the modules they use.
     - _Requirements: 10.6, 10.7_
-  - [ ] 4.4 Split the chat into `chat-panel.js` and `chat-live.js`
+  - [x] 4.4 Split the chat into `chat-panel.js` and `chat-live.js`
     - `chat-panel.js` keeps the launcher, header, settings drawer and suggestions. `chat-live.js` gets the live bubble: steps, plan, typing, smooth resize and the hand-over to the answer.
     - Update the wiring in `site.js`.
     - _Requirements: 10.6_
-  - [ ] 4.5 Keep only tool-call shapes in the Demo_Site's NoKey examples
+  - [x] 4.5 Keep only tool-call shapes in the Demo_Site's NoKey examples
     - In `site.js`, keep the group `add_to_cart` and the `place_demo_order` examples. Remove the examples whose answer is a reply.
     - Add a test that every example's answer calls a tool.
     - _Requirements: 1.5_
-  - [ ] 4.6 Test the Demo_Site's behavior and rebuild
+  - [x] 4.6 Test the Demo_Site's behavior and rebuild
     - Add example tests:
       - the chat panel answers no message itself;
       - clicking a suggestion puts its text in the input and clicks send;
@@ -117,10 +117,10 @@ No task may add a rule for a particular question or site (Requirement 1.1).
     - Rebuild the network, regenerate `nokey-prime.json`, and run `build_network.mjs --check`.
     - _Requirements: 1.2, 1.3, 1.4, 10.7_
 
-- [ ] 5. Checkpoint: the Demo_Site's new layout
+- [x] 5. Checkpoint: the Demo_Site's new layout
   - Ensure all tests pass and the Demo_Site works in Chrome: menu, cart, group order, dialog, chat. Ask the user if questions arise. Commit.
 
-- [ ] 6. Build the grounding modules in `nokey/src/grounding/`
+- [x] 6. Build the grounding modules in `nokey/src/grounding/`
   - [x] 6.1 Implement `numbers.js`
     - `Numbers.parse` reads dot, comma and space thousands, a decimal comma, and currency signs or codes.
     - `Numbers.moneyAmounts` returns text, value and line. `Numbers.all` returns every number in a text.
@@ -137,59 +137,59 @@ No task may add a rule for a particular question or site (Requirement 1.1).
     - Limits: 12 lists, 200 records, 40 fields.
     - Methods: `isEmpty`, `lists`, `list`, `recordNames`, `recordsNamed`, `knownNumbers`, `listsIn` and `summary`.
     - _Requirements: 3.1, 3.11_
-  - [~] 6.5 Write property test for indexing
+  - [x] 6.5 Write property test for indexing
     - **Property 3: Every list of records in a tool result is indexed**
     - **Validates: Requirements 3.1**
   - [x] 6.6 Write property test for amounts in text
     - **Property 8: Money in text becomes number fields at the 80 percent threshold**
     - **Validates: Requirements 3.11**
-  - [~] 6.7 Implement `lookup.js`
+  - [x] 6.7 Implement `lookup.js`
     - `Lookup.NAME` and the fixed `Lookup.DESCRIPTION`.
     - `Lookup.schema(index)` has one `anyOf` branch per list, with the operators each field kind allows.
     - `Lookup.run` filters, sorts stably and keeps ties at the limit. It returns the none-match text when nothing matches, and an error naming what exists for an unknown list or field.
     - `Lookup.listsNote` and `Lookup.rowsReply`.
     - _Requirements: 3.6, 3.7, 3.8, 3.9, 3.12, 3.13_
-  - [ ] 6.8 Write property test for lookups
+  - [x] 6.8 Write property test for lookups
     - **Property 6: The lookup returns what a reference lookup returns**
     - **Validates: Requirements 3.6, 3.7, 3.8, 3.9, 3.13**
-  - [ ] 6.9 Write property test for unknown names
+  - [x] 6.9 Write property test for unknown names
     - **Property 9: Unknown names get an error that lists what exists**
     - **Validates: Requirements 3.12**
-  - [ ] 6.10 Implement `reply-check.js`
+  - [x] 6.10 Implement `reply-check.js`
     - `ReplyCheck.mentions` matches longest names first, case- and accent-folded, at word edges.
     - `ReplyCheck.check` returns stray names and wrong amounts: the line rule, the existence rule, and cents.
     - `ReplyCheck.correctionNote`.
     - _Requirements: 4.1, 4.4, 4.5_
-  - [ ] 6.11 Write property test for name mentions
+  - [x] 6.11 Write property test for name mentions
     - **Property 11: Mentioned names are found, each once**
     - **Validates: Requirements 4.1**
-  - [ ] 6.12 Write property test for the amount verdict
+  - [x] 6.12 Write property test for the amount verdict
     - **Property 13: The amount verdict follows the two rules**
     - **Validates: Requirements 4.4, 4.5**
 
-- [ ] 7. Wire the grounding into the prompt and the responder
-  - [ ] 7.1 Extend `ToolPrompt`
+- [x] 7. Wire the grounding into the prompt and the responder
+  - [x] 7.1 Extend `ToolPrompt`
     - Add `Lookup.DESCRIPTION` and the SCOPE and UNSURE rules to the instructions, in fixed words.
     - Add `answerSchema(tools, lookupSchema)`, `replySchema()` and `fallbackSchema()`.
     - Add example tests for both rules.
     - _Requirements: 3.3, 5.3, 5.4_
-  - [ ] 7.2 Write property test for offering the lookup
+  - [x] 7.2 Write property test for offering the lookup
     - **Property 4: The lookup is offered exactly when the index holds a list**
     - **Validates: Requirements 3.3**
-  - [ ] 7.3 Extend `MessageConverter` and `Language`
+  - [x] 7.3 Extend `MessageConverter` and `Language`
     - Put the lists note after a tool result that brings lists, and the correction note in the next Visitor message.
     - Add "report only what the results say happened" to the reminder after tool results.
     - Add example tests for the reminder and for the language note per script.
     - _Requirements: 3.14, 5.5, 5.6_
-  - [ ] 7.4 Write property test for prompt stability
+  - [x] 7.4 Write property test for prompt stability
     - **Property 10: The system prompt does not change as data arrives**
     - **Validates: Requirements 3.14**
-  - [ ] 7.5 Extend `Session` and the warmup
+  - [x] 7.5 Extend `Session` and the warmup
     - `Session.absorb(request)` indexes every JSON tool result, and `Session.reset()` runs on a new chat.
     - The warmup indexes the read-ahead facts.
     - Add an example test: the read-ahead lists are in the index before the first message.
     - _Requirements: 3.1, 3.2_
-  - [ ] 7.6 Rebuild the `Responder` loop
+  - [x] 7.6 Rebuild the `Responder` loop
     - The generate function is injected. Generations are buffered, with at most 2 internal lookups per request.
     - Guards: the repeated-reply retry (once), the stray-name replacement, the amount retry (once) and the fallback sentence.
     - Keep `lastReply` and `correction`. Send the reply in pieces after a `checking` progress event.
@@ -202,34 +202,34 @@ No task may add a rule for a particular question or site (Requirement 1.1).
       - a second repeat sent as it is;
       - the progress events.
     - _Requirements: 2.2, 3.4, 3.5, 4.2, 4.6, 4.7, 4.8, 5.1, 5.2, 6.1, 6.2_
-  - [ ] 7.7 Add `EventStream.pieces`
+  - [x] 7.7 Add `EventStream.pieces`
     - Use it in the responder, at about 400 characters a second.
     - _Requirements: 6.3_
-  - [ ] 7.8 Write property test for reply pieces
+  - [x] 7.8 Write property test for reply pieces
     - **Property 16: Reply pieces join back to the reply**
     - **Validates: Requirements 6.3**
-  - [ ] 7.9 Write property test for keeping lookups inside NoKey
+  - [x] 7.9 Write property test for keeping lookups inside NoKey
     - **Property 5: Lookups stay inside NoKey**
     - **Validates: Requirements 3.5**
-  - [ ] 7.10 Write property test for checking before sending
+  - [x] 7.10 Write property test for checking before sending
     - **Property 14: Nothing reaches the Runtime before the check**
     - **Validates: Requirements 4.8**
-  - [ ] 7.11 Write property test for the repeated-reply retry
+  - [x] 7.11 Write property test for the repeated-reply retry
     - **Property 15: A repeated reply gets exactly one retry**
     - **Validates: Requirements 5.1**
-  - [ ] 7.12 Show the new steps in the Demo_Site's chat
+  - [x] 7.12 Show the new steps in the Demo_Site's chat
     - Add step names for `checking` and `nokey_lookup` in `chat-live.js`.
     - Add an example test that `STEPS` names every progress phase.
     - _Requirements: 6.4_
-  - [ ] 7.13 Sync and regenerate
+  - [x] 7.13 Sync and regenerate
     - Run `npm run sync`, regenerate `nokey-prime.json` and run `npm test`.
     - _Requirements: 10.5, 11.2_
 
-- [ ] 8. Checkpoint: grounded answers on the Demo_Site
+- [x] 8. Checkpoint: grounded answers on the Demo_Site
   - Ensure all tests pass. In Chrome, ask the Demo_Site the 8 questions of the last browser check, as a quick signal only: they will be Dev_Set questions, never held-out.
   - Ask the user if questions arise. Commit.
 
-- [ ] 9. Build the Evaluation_Harness in `eval/`
+- [x] 9. Build the Evaluation_Harness in `eval/`
   - [x] 9.1 Write `eval/sites.json` and `eval/src/prepare.mjs`
     - `prepare.mjs` makes working copies in `eval/work/sites/<id>/` and adds NoKey's runtime files. Its pure functions `patchManifest` and `patchIndexHtml` make the only edits.
     - If the challenge repository is missing, it stops and says to clone it.
@@ -256,7 +256,7 @@ No task may add a rule for a particular question or site (Requirement 1.1).
     - Score each reply on required facts as alternatives, forbidden facts, unknown amounts and the page-region state for act questions.
     - Detect the reply's language with record names removed. Use unsure markers for vi, en, fr and ja. Record the found, missed and forbidden facts.
     - _Requirements: 8.2, 8.3, 8.4, 8.5, 8.6_
-  - [~] 9.8 Write property test for scoring
+  - [x] 9.8 Write property test for scoring
     - **Property 17: Scores follow the definitions**
     - **Validates: Requirements 8.2, 8.3, 8.4, 8.5, 8.6**
   - [x] 9.9 Write `eval/src/report.mjs`
@@ -266,64 +266,64 @@ No task may add a rule for a particular question or site (Requirement 1.1).
   - [x] 9.10 Write property test for the summary
     - **Property 18: The summary counts every result once per grouping**
     - **Validates: Requirements 8.8**
-  - [ ] 9.11 Write `eval/src/chat-driver.mjs` and `eval/src/run.mjs`
+  - [x] 9.11 Write `eval/src/chat-driver.mjs` and `eval/src/run.mjs`
     - Use a Chrome profile in `eval/work/`. Open the chat, accept the recommended model and wait for ready.
     - For each question, start a new chat unless it follows another, and send its `before` messages first. Read the reply, `NoKey.steps` and the page region.
     - Record requests to other hosts, and time out a turn at 120 s.
     - The command takes `--site`, `--set` and `--report`, and checks the examples for overlap before it runs.
     - _Requirements: 8.1, 8.12, 9.7_
-  - [ ] 9.12 Write `eval/README.md`
+  - [x] 9.12 Write `eval/README.md`
     - Cover how to prepare and run it, the scoring rules, the held-out rule and the needed Chrome path.
     - _Requirements: 10.8_
 
-- [ ] 10. Write the Question_Sets
-  - [ ] 10.1 Write `eval/questions/com-tam.json`
+- [x] 10. Write the Question_Sets
+  - [x] 10.1 Write `eval/questions/com-tam.json`
     - Write at least 10 questions in vi, en, fr and ja, covering every kind and split into dev and held-out halves.
     - Include Vietnamese without diacritics and with "ko". The 8 earlier test questions go in the Dev_Set only.
     - Take every expected fact from the site's data, never from a NoKey reply.
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7_
-  - [ ] 10.2 Write `eval/questions/guesthouse.json`
+  - [x] 10.2 Write `eval/questions/guesthouse.json`
     - Same rules, with facts from `guesthouse-data.js` and `house-policies`. Leave out questions that hand off to a partner.
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7_
-  - [ ] 10.3 Write `eval/questions/harbor-tours.json`
+  - [x] 10.3 Write `eval/questions/harbor-tours.json`
     - Same rules, with facts from `tour-data.js` and `good-to-know.js`.
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7_
-  - [ ] 10.4 Write `eval/questions/pizza.json`
+  - [x] 10.4 Write `eval/questions/pizza.json`
     - Same rules, with facts from the pizza site's menu.
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7_
-  - [ ] 10.5 Add the question-file smoke test
+  - [x] 10.5 Add the question-file smoke test
     - Check the schema of every question, at least 10 per site, the four languages per site, every kind per site, halves within one question of each other, and Vietnamese without diacritics and with "ko".
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7_
 
-- [ ] 11. Checkpoint: the harness end to end
+- [x] 11. Checkpoint: the harness end to end
   - Ensure all tests pass. Run `npm run eval:prepare`, then a Dev_Set run on one Example_Site in Chrome, from page load to summary. It confirms the Drop_In_Installer on a site this project did not write (Requirement 2.1).
   - Ask the user if questions arise. Commit.
 
-- [ ] 12. Improve NoKey against the Dev_Set
-  - [ ] 12.1 Run the Dev_Set on all four sites
+- [x] 12. Improve NoKey against the Dev_Set
+  - [x] 12.1 Run the Dev_Set on all four sites
     - Run on the Reference_Laptop, plugged in, with no other GPU program. Keep the summary in `eval/reports/` as a dev report.
     - _Requirements: 8.1, 8.7, 8.8_
-  - [ ] 12.2 Fix every Wrong and Off_Topic reply with a generic change
+  - [x] 12.2 Fix every Wrong and Off_Topic reply with a generic change
     - Fix NoKey's code, never with a rule for one question or site. Add a unit or property test for each fix.
     - Run the Dev_Set again until it has no Wrong and no Off_Topic reply.
     - _Requirements: 1.1, 9.1, 9.2, 9.3_
-  - [ ] 12.3 Meet the time targets on the Dev_Set
+  - [x] 12.3 Meet the time targets on the Dev_Set
     - Half of the information replies must complete within 8 s, leaving out the first question of each visit, and every reply within 90 s. Profile and fix where they do not.
     - _Requirements: 9.4, 9.5_
 
-- [ ] 13. Measure on the Held_Out_Set and publish
-  - [ ] 13.1 Run the Held_Out_Set once
+- [x] 13. Measure on the Held_Out_Set and publish
+  - [x] 13.1 Run the Held_Out_Set once
     - Run `npm run eval -- --set held-out --report` on the Reference_Laptop, with the GPU under 20 percent at the start.
     - Commit the report. Any failure is reported as it is.
     - _Requirements: 8.9, 9.1, 9.2, 9.3, 9.4, 9.5, 9.7_
-  - [ ] 13.2 Update the READMEs
+  - [x] 13.2 Update the READMEs
     - In `README.md` and `nokey/README.md`, give the held-out numbers, the new layout, the one-line Drop_In_Installer, the lookup, the reply check and the limits.
     - _Requirements: 2.1, 11.4_
-  - [ ] 13.3 Check conformance and publish
+  - [x] 13.3 Check conformance and publish
     - Run the Conformance_Check on the local Demo_Site. Push, wait for the deploy, then run the check on the live site.
     - _Requirements: 11.1, 11.2, 11.3_
 
-- [ ] 14. Final checkpoint
+- [x] 14. Final checkpoint
   - Ensure all tests pass, the deploy workflow is green and the live Conformance_Check passes; ask the user if questions arise.
 
 ## Notes
