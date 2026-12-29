@@ -63,7 +63,7 @@ test("a reply after a plan is read once it is written, and its text is not read 
 
 test("an answer that calls nokey_lookup reads as a lookup with its arguments, never as a site call", () => {
   const usable = ToolPrompt.usableTools(TOOLS);
-  const args = {list: "menu", filters: [{field: "category", op: "notEquals", value: "drink"}], sortBy: "price", descending: false, limit: 1};
+  const args = {list: "menu", filters: [{field: "category", op: "notEquals", value: "drink"}], sortBy: "price", order: "smallest first", limit: 1};
   const raw = JSON.stringify({plan: "cheapest dish that is not a drink", next: "nokey_lookup", tool_calls: [{name: "nokey_lookup", arguments: args}]});
   assert.deepEqual(AnswerReader.read(`<think>\n</think>\n${raw}`, usable), {kind: "lookup", arguments: args});
   // NoKey runs the lookup itself, so it is a lookup whatever tools the request offers.

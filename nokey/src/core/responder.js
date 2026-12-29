@@ -8,6 +8,7 @@
 // site's tools go at once, or the checked reply goes in short pieces, about 400
 // characters a second, so the chat types it out (Requirement 6.3).
 import { MODELS } from "../engine/models.js";
+import { GivenValues } from "../grounding/given-values.js";
 import { MessageConverter } from "../prompt/messages.js";
 import { ToolPrompt } from "../prompt/tool-prompt.js";
 import { AnswerMemory } from "../protocol/answer-memory.js";
@@ -215,22 +216,31 @@ export class Responder {
    *
    * :param request: The request's JSON body.
    * :return: {request, tools, messages, visitor, chat, afterTool, siteNumbers,
-   *   visitorNumbers}: the request; the tools from ToolPrompt.usableTools(); the
+   *   visitorNumbers, given}: the request; the tools from ToolPrompt.usableTools(); the
    *   messages from Session.plan(); the visitor's latest message, or ""; whether the
    *   request is for the agent the visitor talks to; whether it ends with a tool result;
-   *   and the numbers that Guards.siteNumbers() and Guards.visitorNumbers() give.
+   *   the numbers that Guards.siteNumbers() and Guards.visitorNumbers() give; and the
+   *   words, from GivenValues.keys(), of the request's visitor and tool messages, the
+   *   page's notes and the facts read ahead.
    */
   contextOf(request) {
     const tools = ToolPrompt.usableTools(request.tools);
     const notes = [];
+    const pageNotes = [];
     // The reply check knows the numbers of the site's notes, not those of the date.
     const noteFor = (place, text) => {
       notes.push(this.session.siteNoteFor(place, text));
-      return this.session.noteFor(place, text);
+      pageNotes.push(this.session.noteFor(place, text));
+      return pageNotes[pageNotes.length - 1];
     };
     const converted = MessageConverter.convert(request.messages, tools, this.session.memory, noteFor, this.session.options.examples);
     const list = Session.messagesOf(request);
     const visitors = list.filter((message) => message?.role === "user");
+    // What the visitor, the site's data and the page gave, for the values of site tool
+    // calls. The site's instructions give none: their common words, such as
+    // "cancellation", let made-up codes pass.
+    const given = list.filter((message) => ["user", "tool"].includes(message?.role))
+      .map((message) => MessageConverter.text(message.content));
     return {
       request: request,
       tools: tools,
@@ -240,6 +250,7 @@ export class Responder {
       afterTool: list.length > 0 && list[list.length - 1]?.role === "tool",
       siteNumbers: Guards.siteNumbers(list, notes, this.session.index),
       visitorNumbers: Guards.visitorNumbers(list),
+      given: GivenValues.keys([...given, ...pageNotes, this.session.readAheadFacts?.value ?? ""]),
     };
   }
 

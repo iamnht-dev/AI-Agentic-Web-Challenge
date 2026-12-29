@@ -13,7 +13,7 @@ import { RecordFields } from "./record-fields.js";
  * nokey_lookup: its name, its fixed description, its grammar, running a call, and the
  * texts around it.
  *
- * A call is {list, filters, sortBy, descending, limit}, as LookupSchema describes it and
+ * A call is {list, filters, sortBy, order, limit}, as LookupSchema describes it and
  * LookupSchema.read() checks it. run() gives its records in three steps:
  *
  * 1. Filter. A record stays when it passes every filter. A filter reads the record's
@@ -28,7 +28,7 @@ import { RecordFields } from "./record-fields.js";
  *    A record with no value for the field fails equals, contains, atLeast and atMost, so
  *    it passes notEquals and notContains: each "not" is the exact opposite of its test.
  * 2. Sort. With a sortBy, the records go by the field's number, smallest first, or
- *    largest first when descending is true. Records with no number for it go last either
+ *    largest first when the order says so. Records with no number for it go last either
  *    way. The sort is stable: records with the same number, or with none, keep the
  *    list's order. With no sortBy, every record keeps the list's order.
  * 3. Limit. A limit of 0 keeps every record. A limit above 0 keeps that many, then, with
@@ -69,7 +69,7 @@ export class Lookup {
   static DESCRIPTION = [
     "nokey_lookup filters, sorts and limits the records of one list from the site's data, exactly.",
     "Call it before you answer a question that picks records by a field or ranks them, such as the ones that are or are not something, the cheapest or the largest, or those above or below a number: never compare or rank records yourself.",
-    "Its arguments are list, the list's name; filters, the tests that every record returned passes, each {field, op, value}; sortBy, a number field to order the records by, or \"\" to keep the list's order; descending, true for the largest first; and limit, how many records to return, or 0 for all of them.",
+    "Its arguments are list, the list's name; filters, the tests that every record returned passes, each {field, op, value}; sortBy, a number field to order the records by, or \"\" to keep the list's order; order, \"smallest first\", as for the cheapest, the fewest or the lowest, or \"largest first\", as for the most expensive, the most or the highest; and limit, how many records to return, or 0 for all of them.",
     "The op is equals, notEquals, contains or notContains for a text or choice field; equals or notEquals with \"true\" or \"false\" for a boolean field; and equals, notEquals, atLeast or atMost with a number for a number field.",
     "A field <name>.amount1, amount2 or amount3 holds the first, second or third amount of money in the text field <name>.",
     "Records tied with the last one are returned too. A note after the site's data names its lists and their fields.",
@@ -78,7 +78,7 @@ export class Lookup {
   /**
    * The last line of a result with records.
    */
-  static ROWS_RULE = "Reply from these records only, and name each of them.";
+  static ROWS_RULE = "Reply from these records only: name the ones that answer the visitor's question, and no record that is not listed here.";
 
   /**
    * The last line of a result with no record (Requirement 3.13).
@@ -113,7 +113,7 @@ export class Lookup {
    * :param index: The Data_Index.
    * :param args: The call's arguments, as parsed JSON, such as {list: "menu", filters:
    *   [{field: "category", op: "notEquals", value: "drink"}], sortBy: "price",
-   *   descending: false, limit: 1}.
+   *   order: "smallest first", limit: 1}.
    * :return: {ok, rows, names, text, call, numberFields}: ok is false for an error; rows,
    *   the records, as the list holds them, in order; names, their Record_Names, once
    *   each, in that order; text, the result or the error, for the model; call, the call
@@ -135,7 +135,7 @@ export class Lookup {
       list: read.list.name,
       filters: filters.map((filter) => ({field: filter.field.name, op: filter.op, value: filter.value})),
       sortBy: read.sort === null ? "" : read.sort.name,
-      descending: read.descending,
+      order: LookupSchema.ORDERS[read.descending ? 1 : 0],
       limit: read.limit,
     };
     const numberFields = [];
@@ -345,7 +345,7 @@ export class Lookup {
       return `${field} ${ops.size > 1 ? "" : `${group[0].op} `}${values.join(" or ")}`;
     });
     if (call.sortBy !== "") {
-      parts.push(`by ${call.sortBy}, ${call.descending ? "largest" : "smallest"} first`);
+      parts.push(`by ${call.sortBy}, ${call.order}`);
     }
     if (call.limit > 0) {
       parts.push(`limit ${call.limit}`);
@@ -358,7 +358,7 @@ export class Lookup {
     }
     const count = `${rows.length} ${rows.length === 1 ? "record" : "records"}`;
     const tied = call.limit > 0 ? rows.length - call.limit : 0;
-    const order = call.sortBy === "" ? "" : `, sorted by ${call.sortBy}, ${call.descending ? "largest" : "smallest"} first`;
+    const order = call.sortBy === "" ? "" : `, sorted by ${call.sortBy}, ${call.order}`;
     lines.push(`${count}${order}${tied > 0 ? ` (limit ${call.limit}, plus ${tied} tied on ${call.sortBy})` : ""}:`);
     for (const row of rows) {
       lines.push(Lookup.recordLine(row, list.fields));

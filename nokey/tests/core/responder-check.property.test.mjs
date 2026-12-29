@@ -151,14 +151,14 @@ function calls(site) {
     fc.constantFrom(...site.menu),
     fc.constantFrom("none", "category", "price"),
     fc.constantFrom("", "price"),
-    fc.boolean(),
+    fc.constantFrom("smallest first", "largest first"),
     fc.integer({min: 0, max: 3}),
-  ).map(([record, filter, sortBy, descending, limit]) => ({
+  ).map(([record, filter, sortBy, order, limit]) => ({
     list: "menu",
     filters: filter === "category" ? [{field: "category", op: "equals", value: record.category}]
       : filter === "price" ? [{field: "price", op: "atMost", value: Numbers.parse(record.price)}] : [],
     sortBy: sortBy,
-    descending: descending,
+    order: order,
     limit: limit,
   }));
 }

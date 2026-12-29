@@ -17,7 +17,7 @@ import { RecordFields } from "./record-fields.js";
  * Builds the JSON schema of nokey_lookup's arguments, holds the operators each kind of
  * field takes, and checks a call against the index for Lookup.run().
  *
- * A call is {list, filters, sortBy, descending, limit}, with every key, in that order:
+ * A call is {list, filters, sortBy, order, limit}, with every key, in that order:
  *
  * - list: the name of a list the index holds.
  * - filters: at most MAX_FILTERS tests {field, op, value}, each on one of the list's
@@ -29,7 +29,9 @@ import { RecordFields } from "./record-fields.js";
  *   - number, amount fields included: equals, notEquals, atLeast or atMost, with a
  *     number.
  * - sortBy: one of the list's number fields, or "" to keep the list's order.
- * - descending: true for the largest first.
+ * - order: "smallest first" or "largest first", the order of sortBy's numbers. The words
+ *   say the order, since a small model wrote the boolean descending: true for "the
+ *   cheapest".
  * - limit: an integer from 0 to MAX_LIMIT, where 0 keeps every record.
  *
  * Text fields take no atLeast or atMost: Requirement 3.6 compares only numbers that way,
@@ -42,7 +44,9 @@ import { RecordFields } from "./record-fields.js";
  *
  * read() checks a call against the index and gives it as Lookup.run() uses it. Where the
  * meaning is plain, it takes more than the schema does: no filters, or null, for none; no
- * sortBy, or null, for ""; a descending other than true for false; a limit that is not a
+ * sortBy, or null, for ""; an order other than "largest first", or none, for smallest
+ * first, but for a call with no order that gives the old key descending: true, which is
+ * largest first; a limit that is not a
  * number for 0, and any other limit cut to an integer from 0 to MAX_LIMIT. A number
  * field's value may be a text that Numbers.parse() reads, such as "45.000 ₫"; a boolean
  * field's value true, false, "true" or "false"; and a choice or text field's value a
@@ -89,7 +93,12 @@ export class LookupSchema {
   /**
    * The keys of a call, in the order the model writes them.
    */
-  static KEYS = ["list", "filters", "sortBy", "descending", "limit"];
+  static KEYS = ["list", "filters", "sortBy", "order", "limit"];
+
+  /**
+   * The values of a call's order, the default first.
+   */
+  static ORDERS = ["smallest first", "largest first"];
 
   /**
    * Every operator a filter can name, in the order of OPERATORS.
@@ -134,7 +143,7 @@ export class LookupSchema {
           },
         },
         sortBy: {type: "string"},
-        descending: {type: "boolean"},
+        order: {type: "string", enum: [...LookupSchema.ORDERS]},
         limit: {type: "integer", minimum: 0, maximum: LookupSchema.MAX_LIMIT},
       },
       required: [...LookupSchema.KEYS],
@@ -211,10 +220,27 @@ export class LookupSchema {
       list: list,
       filters: tests,
       sort: sort,
-      descending: RecordFields.own(given, "descending") === true,
+      descending: LookupSchema.largestFirst(given),
       limit: limit,
       notes: notes,
     };
+  }
+
+  /**
+   * Tell whether a call sorts largest first, as the class notes: its order is "largest
+   * first", in any case and with any white space around it; or it has no order of
+   * ORDERS and gives the old key descending: true.
+   *
+   * :param given: The call's arguments, as a plain object.
+   * :return: True for the largest first.
+   */
+  static largestFirst(given) {
+    const order = RecordFields.own(given, "order");
+    const words = typeof order === "string" ? order.trim().toLowerCase().replace(/\s+/g, " ") : null;
+    if (LookupSchema.ORDERS.includes(words)) {
+      return words === LookupSchema.ORDERS[1];
+    }
+    return RecordFields.own(given, "descending") === true;
   }
 
   /**

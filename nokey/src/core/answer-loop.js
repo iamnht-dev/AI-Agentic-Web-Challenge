@@ -6,6 +6,7 @@
 // model's answer and what it sends back, a lookup's result or a guard's note, so WebLLM
 // reuses its cache. The generate function is given, so Node tests can play back a
 // scripted model in place of WebLLM.
+import { GivenValues } from "../grounding/given-values.js";
 import { Lookup } from "../grounding/lookup.js";
 import { AnswerReader } from "../prompt/answer-reader.js";
 import { Language } from "../prompt/language.js";
@@ -295,6 +296,9 @@ export class AnswerLoop {
    * Take calls of the site's tools for the Runtime. Calls that all repeat calls made
    * since the visitor's message get, once, REPEATED_CALL_NOTE: the result is already in
    * the conversation, so the model replies, or looks the data up, with no site tool.
+   * Calls with a code-like value that nobody gave, as GivenValues.invented() finds in
+   * the context's given words, get, once, GivenValues.note(), under the whole answer
+   * grammar, so the model asks the visitor for it; its next answer goes as it is.
    *
    * :param step: The generation, from generation().
    * :return: AGAIN, or the outcome.
@@ -306,6 +310,16 @@ export class AnswerLoop {
       entry.guard = "repeated-call";
       this.offered = [];
       this.again(result.raw, Guards.note(Guards.REPEATED_CALL_NOTE, this.context.visitor), "answer");
+      this.progress({phase: "reading", afterTool: true});
+      return AnswerLoop.AGAIN;
+    }
+    const invented = this.used.has("invented-value") || this.left < 1 || typeof this.context.given !== "string" ? []
+      : GivenValues.invented(answer.calls, this.context.tools, this.context.given);
+    if (invented.length > 0) {
+      this.used.add("invented-value");
+      entry.guard = "invented-value";
+      entry.invented = invented;
+      this.again(result.raw, Guards.note(GivenValues.note(invented), this.context.visitor), "answer");
       this.progress({phase: "reading", afterTool: true});
       return AnswerLoop.AGAIN;
     }

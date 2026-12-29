@@ -109,6 +109,23 @@ export class Guards {
   }
 
   /**
+   * Drop a reply's first line when it only repeats the visitor's question, as echoes()
+   * tells, and other lines follow it: a small model sometimes writes the question, then
+   * its answer, and the question's words may say the opposite of the answer.
+   *
+   * :param reply: The reply's text.
+   * :param visitor: The visitor's latest message.
+   * :return: The reply without that line and the white space after it, or the reply as
+   *   it is.
+   */
+  static withoutEcho(reply, visitor) {
+    const text = String(reply ?? "");
+    const lines = text.split(/\r?\n/);
+    const rest = lines.slice(1).join("\n").trim();
+    return lines.length > 1 && rest !== "" && Guards.echoes(lines[0], visitor) ? rest : text;
+  }
+
+  /**
    * Give the numbers the site gave the conversation, which a reply's amounts may use
    * (Requirement 4.5): those of the Data_Index, which holds the tool results and the
    * facts read ahead, and those of the site's own words to the model, its system
@@ -143,6 +160,8 @@ export class Guards {
   /**
    * Decide what happens to a reply the model wrote, in the design's order. A guard that
    * asks the model again does so once per request, and only while a generation is left.
+   * First, withoutEcho() drops a first line that only repeats the visitor's question,
+   * and the steps read what is left; sent as it is, it has the guard "echo-line".
    *
    * 1. A reply to the agent the visitor talks to that repeats() the last turn's gets one
    *    more generation with REPEAT_NOTE, under the whole answer grammar, since the new
@@ -177,8 +196,11 @@ export class Guards {
    *   - {action: "send", guard, text, replaced, verdict}: send the text, which NoKey wrote
    *     in place of the model's reply when replaced is true.
    */
-  static review(text, state) {
+  static review(written, state) {
     const {index, lookups, visitor, used, left} = state;
+    // A first line that only repeats the question goes before anything reads the reply.
+    const text = Guards.withoutEcho(written, visitor);
+    const dropped = text !== String(written ?? "");
     if (state.chat && !used.has("repeated-reply") && left >= 1 && Guards.repeats(text, state.lastReply, visitor)) {
       return {action: "retry", guard: "repeated-reply", note: Guards.note(Guards.REPEAT_NOTE, visitor), mode: "answer", verdict: null};
     }
@@ -215,7 +237,7 @@ export class Guards {
       }
       return send("fallback", Guards.UNCONFIRMED, true);
     }
-    return send(null, text, false);
+    return send(dropped ? "echo-line" : null, text, false);
   }
 
   /**

@@ -13,7 +13,7 @@ import { EventStream } from "../../src/protocol/event-stream.js";
 import { ask, call, finishOf, lookup, make, menuSession, offersLookup, pieces, reply, request, scripted } from "./scripted-model.mjs";
 
 test("progress events name the lookup and the check, carry no reply text, and the reply's pieces come after the check", async () => {
-  const mild = {list: "menu", filters: [{field: "spicy", op: "equals", value: "false"}], sortBy: "", descending: false, limit: 0};
+  const mild = {list: "menu", filters: [{field: "spicy", op: "equals", value: "false"}], sortBy: "", order: "smallest first", limit: 0};
   const text = "Các món không cay:\n- Cơm tấm sườn\n- Cơm tấm chay\n- Trứng ốp la\n- Trà đá";
   const made = make(menuSession(), scripted(lookup(mild), reply(text)));
   const chunks = await ask(made, request({role: "user", content: "Món nào không cay?"}));

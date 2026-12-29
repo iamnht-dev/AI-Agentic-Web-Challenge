@@ -240,9 +240,9 @@ function lookups(index) {
   const valid = fc.constantFrom(...index.lists()).chain((list) => fc.tuple(
     fc.array(filterOf(list), {maxLength: 2}),
     fc.constantFrom("", ...list.fields.filter((field) => field.kind === "number").map((field) => field.name)),
-    fc.boolean(),
+    fc.constantFrom("smallest first", "largest first"),
     fc.integer({min: 0, max: 3}),
-  ).map(([filters, sortBy, descending, limit]) => ({list: list.name, filters: filters, sortBy: sortBy, descending: descending, limit: limit})));
+  ).map(([filters, sortBy, order, limit]) => ({list: list.name, filters: filters, sortBy: sortBy, order: order, limit: limit})));
   const none = valid.map((args) => ({...args, filters: [...args.filters, {field: "price", op: "atLeast", value: 1000000}]}));
   const invalid = fc.tuple(valid, fc.constantFrom(...BREAKS)).map(([args, how]) => broken(index, args, how));
   return fc.oneof({weight: 3, arbitrary: valid}, {weight: 1, arbitrary: none}, {weight: 1, arbitrary: invalid})
@@ -283,7 +283,10 @@ const again = (site) => ({kind: "calls", repeat: true, calls: [{name: site.read,
  * :return: The arbitrary of {kind: "calls", repeat, calls}, with calls as [{name, arguments}].
  */
 function siteCalls(site) {
-  const act = fc.array(fc.tuple(fc.constantFrom("r1", "r2", "r3"), fc.integer({min: 1, max: 3})), {minLength: 1, maxLength: 3})
+  // The ids of the site's own records, since a code-like value that nobody gave gets the
+  // invented-value guard's retry.
+  const ids = [...JSON.stringify(site.value).matchAll(/"id":"(r\d+)"/g)].map((found) => found[1]);
+  const act = fc.array(fc.tuple(fc.constantFrom(...ids), fc.integer({min: 1, max: 3})), {minLength: 1, maxLength: 3})
     .map((items) => ({kind: "calls", repeat: false, calls: items.map(([id, quantity]) => ({name: site.act, arguments: {id: id, quantity: quantity}}))}));
   return fc.oneof(fc.constant(again(site)), act);
 }

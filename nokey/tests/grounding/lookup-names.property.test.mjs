@@ -109,7 +109,7 @@ const CART = {lines: [{id: "tra-da", name: "Trà đá", person: "An", quantity: 
 test("each error for an unknown name is the text lookup.test.mjs expects, and names its lists or fields as whole tokens", () => {
   const index = new DataIndex();
   index.add("website_get_state", {menu: MENU, cart: CART});
-  const call = {filters: [], sortBy: "", descending: false, limit: 0};
+  const call = {filters: [], sortBy: "", order: "smallest first", limit: 0};
   const listError = Lookup.run(index, {...call, list: "dishes"}).text;
   assert.equal(listError, "Error from nokey_lookup: there is no list \"dishes\". The lists are: menu, cart.lines, cart.people. Use one of these names.");
   assert.deepEqual(unnamed(listError, ["menu", "cart.lines", "cart.people"]), []);
@@ -188,7 +188,7 @@ const callSpecs = fc.record({
   at: fc.nat(),
   op: fc.constantFrom(...OPS),
   value: fc.oneof(fc.integer({min: 0, max: 100000}), fc.constantFrom(...CHOICES)),
-  descending: fc.boolean(),
+  order: fc.constantFrom("smallest first", "largest first"),
   limit: fc.integer({min: 0, max: 40}),
 });
 
@@ -331,7 +331,7 @@ test("an unknown list or field gives an error that names every list, or every fi
         list: kind === "list" ? unknown : target.name,
         filters: kind === "filter" ? valid.toSpliced(call.at % (valid.length + 1), 0, {field: unknown, op: call.op, value: call.value}) : valid,
         sortBy: kind === "sortBy" ? unknown : numbers.length === 0 || call.sort % 3 === 0 ? "" : numbers[call.sort % numbers.length].name,
-        descending: call.descending,
+        order: call.order,
         limit: call.limit,
       };
       const expected = kind === "list" ? held : target.fields.map((field) => field.name);

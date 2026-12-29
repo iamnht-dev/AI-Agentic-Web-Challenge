@@ -272,7 +272,7 @@ const cases = lists.chain((list) => {
     list: fc.constant(list.name),
     filters: fc.array(fc.oneof(...fields.map((field) => filtersOn(field, presentIn(list, field.name)))), {maxLength: 3}),
     sortBy: sorts.length === 0 ? fc.constant("") : fc.oneof({arbitrary: fc.constant(""), weight: 1}, {arbitrary: fc.constantFrom(...sorts), weight: 2}),
-    descending: fc.boolean(),
+    order: fc.constantFrom("smallest first", "largest first"),
     limit: fc.oneof(fc.integer({min: 0, max: 30}), fc.integer({min: 1, max: 4})),
   }).map((call) => ({list: list, call: call}));
 });
@@ -344,7 +344,7 @@ function reference(list, call) {
   }
   // 2. Sort them stably by the sort field, in the chosen direction.
   const numbers = [...new Set(kept.map((at) => valueOf(at, call.sortBy)).filter((number) => number !== null))]
-    .sort((a, b) => (call.descending ? b - a : a - b));
+    .sort((a, b) => (call.order === "largest first" ? b - a : a - b));
   const sorted = [...numbers, null].flatMap((number) => kept.filter((at) => valueOf(at, call.sortBy) === number));
   // 3. Take the first limit records, and add every later record tied with the last one.
   if (call.limit === 0 || sorted.length <= call.limit) {

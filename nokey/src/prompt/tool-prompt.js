@@ -296,7 +296,7 @@ export class ToolPrompt {
    * and in the grammar.
    */
   static LOOKUP_USE = [
-    `To call it, answer {"plan":"<a few words>","next":"${Lookup.NAME}","tool_calls":[{"name":"${Lookup.NAME}","arguments":{"list":"<list>","filters":[{"field":"<field>","op":"notEquals","value":"<value>"}],"sortBy":"<number field>","descending":false,"limit":1}}]}, with one call and the names the lists note gives.`,
+    `To call it, answer {"plan":"<a few words>","next":"${Lookup.NAME}","tool_calls":[{"name":"${Lookup.NAME}","arguments":{"list":"<list>","filters":[{"field":"<field>","op":"notEquals","value":"<value>"}],"sortBy":"<number field>","order":"smallest first","limit":1}}]}, with one call and the names the lists note gives.`,
     "Its result comes back in the next message.",
     "It reads only the site data you already have: when you have none, call the site's tool that gives it first.",
   ].join(" ");

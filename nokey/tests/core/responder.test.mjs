@@ -10,8 +10,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Guards } from "../../src/core/guards.js";
 import { Session } from "../../src/core/session.js";
+import { GivenValues } from "../../src/grounding/given-values.js";
 import { ToolPrompt } from "../../src/prompt/tool-prompt.js";
-import { FACTS, SYSTEM, TOOLS, ask, finishOf, lookup, make, menuSession, offersLookup, pieces, reply, request, scripted } from "./scripted-model.mjs";
+import { FACTS, SYSTEM, TOOLS, ask, call, finishOf, lookup, make, menuSession, offersLookup, pieces, reply, request, scripted } from "./scripted-model.mjs";
 
 test("with default options, a request is answered from its system prompt, tools and tool results", async () => {
   const model = scripted(reply("Cơm tấm chay: 40.000 ₫."));
@@ -38,7 +39,7 @@ test("with default options, a request is answered from its system prompt, tools 
 });
 
 test("a lookup's result reaches the next generation, and neither the call nor the result reaches the Runtime", async () => {
-  const args = {list: "menu", filters: [{field: "category", op: "notEquals", value: "drink"}], sortBy: "price", descending: false, limit: 1};
+  const args = {list: "menu", filters: [{field: "category", op: "notEquals", value: "drink"}], sortBy: "price", order: "smallest first", limit: 1};
   const model = scripted(lookup(args), reply("Món rẻ nhất là Trứng ốp la: 8.000 ₫."));
   const made = make(menuSession(), model);
   const chunks = await ask(made, request({role: "user", content: "Món nào rẻ nhất mà không phải đồ uống?"}));
@@ -70,8 +71,8 @@ test("a lookup's result reaches the next generation, and neither the call nor th
 });
 
 test("a request runs at most two lookups, an error among them, and then offers none", async () => {
-  const wrong = {list: "dishes", filters: [], sortBy: "", descending: false, limit: 0};
-  const cheapest = {list: "menu", filters: [], sortBy: "price", descending: false, limit: 1};
+  const wrong = {list: "dishes", filters: [], sortBy: "", order: "smallest first", limit: 0};
+  const cheapest = {list: "menu", filters: [], sortBy: "price", order: "smallest first", limit: 1};
   const model = scripted(lookup(wrong), lookup(cheapest), lookup(cheapest), reply("Trà đá: 3.000 ₫"));
   const made = make(menuSession(), model);
   const chunks = await ask(made, request({role: "user", content: "Món nào rẻ nhất?"}));
@@ -90,7 +91,7 @@ test("a request runs at most two lookups, an error among them, and then offers n
 });
 
 test("a reply naming records the lookup did not return becomes the lookup's records, and the next message says so", async () => {
-  const rice = {list: "menu", filters: [{field: "category", op: "equals", value: "rice"}], sortBy: "price", descending: false, limit: 0};
+  const rice = {list: "menu", filters: [{field: "category", op: "equals", value: "rice"}], sortBy: "price", order: "smallest first", limit: 0};
   const stray = reply("- Cơm tấm sườn: 45.000 ₫\n- Trứng ốp la: 8.000 ₫");
   const model = scripted(lookup(rice), stray, reply("Dạ, không món nào cay."));
   const session = menuSession();
@@ -114,7 +115,7 @@ test("a reply naming records the lookup did not return becomes the lookup's reco
 });
 
 test("a reply naming records after a lookup that found none gets one more try for a none-match sentence", async () => {
-  const none = {list: "menu", filters: [{field: "category", op: "equals", value: "drink"}, {field: "price", op: "atLeast", value: 10000}], sortBy: "", descending: false, limit: 0};
+  const none = {list: "menu", filters: [{field: "category", op: "equals", value: "drink"}, {field: "price", op: "atLeast", value: 10000}], sortBy: "", order: "smallest first", limit: 0};
   const question = "Có đồ uống nào từ 10.000 ₫ không?";
   const model = scripted(lookup(none), reply("- Trà đá: 3.000 ₫"), reply("Dạ, không có đồ uống nào từ 10.000 ₫."));
   const made = make(menuSession(), model);
@@ -183,6 +184,48 @@ test("a reply that only repeats the visitor's message gets one more try, and a s
   assert.equal(Guards.echoes("Có, quán có giao hàng.", "Quán có giao hàng không?"), false);
   // A greeting answered with the same greeting is a reply.
   assert.equal(Guards.echoes("Xin chào!", "Xin chào"), false);
+});
+
+test("a first line that only repeats the visitor's question is dropped before the check, and the rest goes out", async () => {
+  const question = "月曜日は営業していますか？";
+  const model = scripted(reply(`${question}\n\n答え: 月曜日は休業しています。`));
+  const made = make(menuSession(), model);
+  assert.equal(pieces(await ask(made, request({role: "user", content: question}))).join(""), "答え: 月曜日は休業しています。");
+  assert.equal(model.runs.length, 1);
+  assert.deepEqual(made.responder.steps.map((step) => step.guard), ["echo-line"]);
+  assert.equal(made.responder.session.correction, null);
+  // Only a first line that is the question, with more lines after it, goes.
+  assert.equal(Guards.withoutEcho("Có giao hàng không?\nCó, trong 3 km.", "Có giao hàng không?"), "Có, trong 3 km.");
+  assert.equal(Guards.withoutEcho("Có giao hàng không?", "Có giao hàng không?"), "Có giao hàng không?");
+  assert.equal(Guards.withoutEcho("Có, trong 3 km.\nCó giao hàng không?", "Có giao hàng không?"), "Có, trong 3 km.\nCó giao hàng không?");
+  assert.equal(Guards.withoutEcho("Xin chào\nTôi giúp gì được?", "Xin chào"), "Xin chào\nTôi giúp gì được?");
+});
+
+test("a site tool call with a code-like value nobody gave gets one more try with a note, and the next answer goes as it is", async () => {
+  const question = "Thêm 1 phần phở bò";
+  const invented = call("website_add_to_cart", {id: "MON-001", quantity: 1});
+  const model = scripted(invented, reply("Quán không có phở bò. Bạn muốn món nào?"));
+  const made = make(menuSession(), model);
+  assert.equal(pieces(await ask(made, request({role: "user", content: question}))).join(""), "Quán không có phở bò. Bạn muốn món nào?");
+  assert.equal(model.runs.length, 2);
+  const note = GivenValues.note([{tool: "website_add_to_cart", argument: "id", value: "MON-001"}]);
+  assert.equal(model.runs[1].messages.at(-1).content, Guards.note(note, question));
+  assert.match(JSON.stringify(model.runs[1].schema), /website_add_to_cart/);
+  assert.deepEqual(made.responder.steps.map((step) => step.guard), ["invented-value", null]);
+  // The same call again goes to the Runtime.
+  const stubborn = make(menuSession(), scripted(invented, invented));
+  assert.equal(finishOf(await ask(stubborn, request({role: "user", content: question}))), "tool_calls");
+  assert.deepEqual(stubborn.responder.steps.map((step) => step.guard), ["invented-value", null]);
+  // A word of the site's instructions gives no value.
+  const told = make(menuSession(), scripted(call("website_add_to_cart", {id: "assistant", quantity: 1}), reply("Bạn muốn món nào?")));
+  await ask(told, request({role: "user", content: question}));
+  assert.deepEqual(told.responder.steps.map((step) => step.guard), ["invented-value", null]);
+  // An id from the facts read ahead, and a code the visitor wrote another way, go at once.
+  for (const [visitor, id] of [["Thêm 1 trà đá", "tra-da"], ["Thêm món mã AB 12", "ab-12"]]) {
+    const plain = make(menuSession(), scripted(call("website_add_to_cart", {id: id, quantity: 1})));
+    assert.equal(finishOf(await ask(plain, request({role: "user", content: visitor}))), "tool_calls");
+    assert.deepEqual(plain.responder.steps.map((step) => step.guard), [null]);
+  }
 });
 
 test("a reply repeating the last turn's for a new message gets one more try, and the same again goes out as it is", async () => {
