@@ -14,6 +14,7 @@ import { ToolPrompt } from "../prompt/tool-prompt.js";
 import { AnswerMemory } from "../protocol/answer-memory.js";
 import { EventStream } from "../protocol/event-stream.js";
 import { Status } from "../ui/status.js";
+import { GenerationDeadline } from "./generation-deadline.js";
 import { AnswerLoop } from "./answer-loop.js";
 import * as Generator from "./generator.js";
 import { Guards } from "./guards.js";
@@ -49,11 +50,13 @@ export class Responder {
    */
   constructor({session, engine, model, notReady, readyText, failed = () => {}, status = Status,
     generate = Generator.generate, sleep = Responder.sleep, hidden = Responder.hidden, restart = null,
-    now = () => performance.now()}) {
+    now = () => performance.now(), abandoned = () => {}, timers = globalThis}) {
     this.session = session;
     this.engine = engine;
     this.restart = restart;
     this.now = now;
+    this.abandoned = abandoned;
+    this.timers = timers;
     this.model = model;
     this.notReady = notReady;
     this.readyText = readyText;
@@ -209,7 +212,7 @@ export class Responder {
       },
       cancel: () => {
         output.cancelled = true;
-        this.engine()?.interruptGenerate();
+        output.onCancel?.();
       },
     });
     const response = new Response(body, {
@@ -322,10 +325,17 @@ export class Responder {
     const model = `nokey/${MODELS[this.model()]?.label ?? this.model()}`;
     this.serial += 1;
     const id = `nokey-${Date.now()}-${this.serial}`;
-    // The engine in use when the request stops, which a restart may have replaced.
-    const stop = () => this.engine()?.interruptGenerate?.();
+    const deadline = new GenerationDeadline({startedAt: context.turnStartedAt, now: this.now, timers: this.timers,
+      stop: (active, reason) => {
+        try { active.interruptGenerate?.(); } catch { /* The worker may already be gone. */ }
+        try { active.worker?.terminate?.(); } catch { /* Still retire an already terminated worker. */ }
+        this.abandoned(active, reason);
+      }});
+    const stop = () => deadline.cancel();
+    output.onCancel = stop;
     signal?.addEventListener("abort", stop, {once: true});
-    const stopped = () => signal?.aborted === true || output.cancelled === true;
+    if (signal?.aborted || output.cancelled) stop();
+    const stopped = () => deadline.reason !== null || signal?.aborted === true || output.cancelled === true;
     let last = null;
     const progress = (detail) => {
       // The same event twice in a row, as a lookup's, tells the page nothing new.
@@ -341,12 +351,12 @@ export class Responder {
     const loop = new AnswerLoop({
       session: this.session,
       engine: engine,
-      generate: this.generate,
+      generate: (...args) => deadline.generate(this.generate, ...args),
       context: context,
       progress: progress,
       record: (step) => this.record(step),
       stopped: stopped,
-      restart: this.restart,
+      restart: this.restart ? () => deadline.wait(this.restart) : null,
       clock: new TurnClock(context.turnStartedAt ?? null, this.now),
     });
     let outcome = null;
@@ -355,6 +365,14 @@ export class Responder {
       outcome = await loop.run();
     } catch (error) {
       failure = stopped() ? null : error;
+    }
+    deadline.dispose();
+    if (deadline.reason === "timeout" && !signal?.aborted && !output.cancelled) {
+      progress({phase: "checking"});
+      this.session.transcript = [];
+      this.session.cachedTokens = 0;
+      this.record({input: [], kind: "error", guard: "turn-timeout", error: "Local generation deadline exceeded"});
+      outcome = {kind: "reply", text: GenerationDeadline.timeoutText(context.visitor), raw: null, usage: null, replaced: true};
     }
     this.stats.repeats += loop.used.has("repeated-call") ? 1 : 0;
     this.stats.lastSeconds = Math.round((performance.now() - started) / 100) / 10;
@@ -370,13 +388,13 @@ export class Responder {
         this.session.transcript = [];
         this.failed(message);
         output.write([...EventStream.text(id, model, `The on-device model failed: ${message}`), ...EventStream.end(id, model, "reply", null)]);
-      } else if (outcome !== null && !stopped()) {
+      } else if (outcome !== null && (!stopped() || deadline.reason === "timeout") && !signal?.aborted && !output.cancelled) {
         if (outcome.error) {
           this.failed(String(outcome.error?.message ?? outcome.error));
         }
         this.stats.requests += 1;
         this.finish(context, outcome, id);
-        await this.send(outcome, output, id, model, stopped);
+        await this.send(outcome, output, id, model, () => signal?.aborted === true || output.cancelled === true);
       }
     } finally {
       output.close();
@@ -439,6 +457,10 @@ export class Responder {
    * :return: A promise that settles once the answer is written.
    */
   async send(outcome, output, id, model, stopped) {
+    if (outcome.records) {
+      output.write([...EventStream.text(id, model, outcome.text), ...EventStream.end(id, model, "reply", outcome.usage)]);
+      return;
+    }
     if (outcome.kind === "calls") {
       output.write([...EventStream.calls(id, model, outcome.calls), ...EventStream.end(id, model, "calls", outcome.usage)]);
       return;

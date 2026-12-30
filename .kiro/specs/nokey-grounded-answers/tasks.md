@@ -299,15 +299,15 @@ No task may add a rule for a particular question or site (Requirement 1.1).
   - Ensure all tests pass. Run `npm run eval:prepare`, then a Dev_Set run on one Example_Site in Chrome, from page load to summary. It confirms the Drop_In_Installer on a site this project did not write (Requirement 2.1).
   - Ask the user if questions arise. Commit.
 
-- [x] 12. Improve NoKey against the Dev_Set
+- [ ] 12. Improve NoKey against the Dev_Set
   - [x] 12.1 Run the Dev_Set on all four sites
     - Run on the Reference_Laptop, plugged in, with no other GPU program. Keep the summary in `eval/reports/` as a dev report.
     - _Requirements: 8.1, 8.7, 8.8_
-  - [x] 12.2 Fix every Wrong and Off_Topic reply with a generic change
+  - [ ] 12.2 Fix every Wrong and Off_Topic reply with a generic change
     - Fix NoKey's code, never with a rule for one question or site. Add a unit or property test for each fix.
     - Run the Dev_Set again until it has no Wrong and no Off_Topic reply.
     - _Requirements: 1.1, 9.1, 9.2, 9.3_
-  - [x] 12.3 Meet the time targets on the Dev_Set
+  - [ ] 12.3 Meet the time targets on the Dev_Set
     - Half of the information replies must complete within 8 s, leaving out the first question of each visit, and every reply within 90 s. Profile and fix where they do not.
     - _Requirements: 9.4, 9.5_
 
@@ -323,7 +323,8 @@ No task may add a rule for a particular question or site (Requirement 1.1).
     - Run the Conformance_Check on the local Demo_Site. Push, wait for the deploy, then run the check on the live site.
     - _Requirements: 11.1, 11.2, 11.3_
 
-- [x] 14. Final checkpoint
+- [ ] 14. Final checkpoint
+  - Follow-up changes are local. Automatic tests and generated-file checks pass, but the updated deployment and live conformance have not been revalidated; quality/time targets remain open.
   - Ensure all tests pass, the deploy workflow is green and the live Conformance_Check passes; ask the user if questions arise.
 
 ## Notes

@@ -5,6 +5,7 @@
 // Run: npm test, or node --test nokey/tests/core/turn-clock.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
+import { GenerationDeadline } from "../../src/core/generation-deadline.js";
 import { Guards } from "../../src/core/guards.js";
 import { TurnClock } from "../../src/core/turn-clock.js";
 import { ToolPrompt } from "../../src/prompt/tool-prompt.js";
@@ -73,13 +74,13 @@ test("a request that comes late in its turn replies at once, under the reply gra
   assert.equal(session.turnStartedAt, 200000);
 });
 
-test("a wrong amount late in the turn gets the fallback sentence, with no correction first", async () => {
+test("a fallback that itself exceeds the turn budget is replaced by a timeout reply", async () => {
   const visitor = {role: "user", content: "Cơm tấm chay giá bao nhiêu?"};
   const late = timed(scripted(reply("Cơm tấm chay giá 99.000 ₫."), reply("Tôi không xác nhận được câu trả lời này.")), 62000);
   const made = make(menuSession(), late.model, {now: late.now});
-  assert.equal(pieces(await ask(made, request(visitor))).join(""), "Tôi không xác nhận được câu trả lời này.");
+  assert.equal(pieces(await ask(made, request(visitor))).join(""), GenerationDeadline.timeoutText(visitor.content));
   assert.equal(late.model.runs.length, 2);
   assert.equal(JSON.stringify(late.model.runs[1].schema), JSON.stringify(ToolPrompt.fallbackSchema()));
   assert.equal(late.model.runs[1].messages.at(-1).content, Guards.note(Guards.FALLBACK_NOTE, visitor.content));
-  assert.deepEqual(made.responder.steps.map((step) => step.guard), ["fallback", null]);
+  assert.deepEqual(made.responder.steps.map((step) => step.guard), ["fallback", null, "turn-timeout"]);
 });

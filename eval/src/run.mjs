@@ -25,8 +25,8 @@
 //   5. writes results.json and summary.md in eval/work/results/<time>/ (report.mjs), and
 //      steps.jsonl there as it goes: each question's raw NoKey.steps, one line each.
 // Chrome and the servers always stop, also on an error and on Ctrl+C. A run that stops
-// early writes results.json with the results it has and stoppedEarly, the reason, and no
-// summary. A second Ctrl+C ends the process at once.
+// early keeps the results and an explicitly incomplete summary with stoppedEarly, the
+// reason. A second Ctrl+C ends the process at once.
 //
 // Exit codes: 0 when the run completes, 1 when it cannot run or stops early, 2 on a bad
 // argument, 130 after Ctrl+C.
@@ -44,6 +44,7 @@ import { Report } from "./report.mjs";
 import { Score } from "./score.mjs";
 import { serve } from "./serve.mjs";
 import { TurnData } from "./turn-data.mjs";
+import { sourceSnapshot, verifySourceSnapshots } from "./source-snapshot.mjs";
 
 /**
  * The folders a run reads and writes, from the repository: prepare.mjs's PATHS, and the
@@ -193,7 +194,7 @@ export function chooseQuestions(questions, set, file = "the question file") {
 export function resultOf(siteId, question, turn) {
   const steps = Array.isArray(turn.steps) ? turn.steps : [];
   const reply = turn.reply ?? "";
-  const timedOut = turn.timedOut === true;
+  const timedOut = turn.timedOut === true || steps.some(step => step.guard === "turn-timeout");
   const scored = Score.score({
     question,
     reply,
@@ -362,8 +363,10 @@ async function execute({args, chat, plan, chromePath, paths, out, use}) {
     timesReliable: machine.timesReliable, machineNotes: machine.notes, set: args.set,
     examplesOverlap: [], outsideRequests: [], visits: [],
   };
+  run.sourceSnapshot = await sourceSnapshot(paths.root);
   const results = [];
   const total = plan.reduce((sum, {chosen}) => sum + chosen.length, 0);
+  run.plannedQuestions = total;
   const stop = new AbortController();
   const onSignal = () => {
     if (stop.signal.aborted) {
@@ -380,6 +383,7 @@ async function execute({args, chat, plan, chromePath, paths, out, use}) {
   let failure = null;
   try {
     served = await use.serve(plan.map(({site}) => site), {paths});
+    await verifySourceSnapshots(run.sourceSnapshot, served.servers);
     driver = await use.launchDriver({chat, profile: paths.profile, chromePath, signal: stop.signal});
     await mkdir(folder, {recursive: true});
     for (const {site, all, chosen} of plan) {
@@ -402,6 +406,7 @@ async function execute({args, chat, plan, chromePath, paths, out, use}) {
         out.log(`[${results.length}/${total}] ${site.id} ${question.id} (${question.set}, ${question.kind}, ${question.language}): ${result.score} in ${result.seconds.toFixed(1)} s${notes.length > 0 ? `, ${notes.join(", ")}` : ""}`);
       }
     }
+    await verifySourceSnapshots(run.sourceSnapshot, served.servers);
   } catch (error) {
     failure = stop.signal.aborted ? stop.signal.reason : error;
   } finally {
@@ -415,9 +420,8 @@ async function execute({args, chat, plan, chromePath, paths, out, use}) {
   }
   if (failure !== null) {
     if (results.length > 0) {
-      const file = path.join(folder, Report.RESULTS_FILE);
-      await writeFile(file, `${JSON.stringify({run: {...run, stoppedEarly: failure.message}, results}, null, 2)}\n`);
-      out.error(`The ${results.length} results from before the run stopped are in ${NokeySync.shown(file)}.`);
+      run.stoppedEarly = failure.message;
+      await finish({args, run, results, folder, startedAt, paths, out});
     }
     out.error(`Run failed: ${failure.message}`);
     return stop.signal.aborted ? 130 : 1;
@@ -443,7 +447,7 @@ async function finish({args, run, results, folder, startedAt, paths, out}) {
     return 1;
   }
   const {total, scores} = Report.counts(results);
-  out.log(`Done: ${total} ${total === 1 ? "question" : "questions"}: ${Report.SCORES.map((score) => `${scores[score]} ${score}`).join(", ")}.`);
+  out.log(`${run.stoppedEarly ? "Stopped" : "Done"}: ${total} ${total === 1 ? "question" : "questions"}: ${Report.SCORES.map((score) => `${scores[score]} ${score}`).join(", ")}.`);
   if (run.examplesOverlap.length > 0) {
     out.error(`INVALID RUN: NoKey's examples hold the text of ${run.examplesOverlap.length === 1 ? "a question" : `${run.examplesOverlap.length} questions`} (Requirement 1.5).`);
   }
@@ -451,11 +455,11 @@ async function finish({args, run, results, folder, startedAt, paths, out}) {
     out.error(`The pages sent ${run.outsideRequests.length} ${run.outsideRequests.length === 1 ? "request" : "requests"} to other hosts (Requirement 9.7).`);
   }
   if (run.timesReliable !== true) {
-    out.log("The times are unreliable: the GPU's load at the start was above 20 % or unknown.");
+    out.log("The times are unreliable: starting GPU load or external power did not meet the reference conditions. See the report for details.");
   }
   out.log(`Results: ${NokeySync.shown(files.results)}\nSummary: ${NokeySync.shown(files.summary)}`);
   if (args.report) {
-    const report = path.join(paths.reports, `${runName(startedAt)}-${args.set}.md`);
+    const report = path.join(paths.reports, `${runName(startedAt)}-${args.set}${run.stoppedEarly ? "-incomplete" : ""}.md`);
     await mkdir(paths.reports, {recursive: true});
     await copyFile(files.summary, report);
     out.log(`Report: ${NokeySync.shown(report)}`);

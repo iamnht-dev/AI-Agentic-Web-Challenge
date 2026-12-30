@@ -14,7 +14,9 @@
     "build:network": "node agentic-web/skills/agentify-website/scripts/build_network.mjs com-tam_agentified/com_tam_co_ba.hocon --manifest com-tam_agentified/agent-manifest.json",
     "serve": "node agentic-web/skills/agentify-website/scripts/serve_site.mjs com-tam_agentified --port 8080",
     "eval:prepare": "node eval/src/prepare.mjs",
-    "eval": "node eval/src/run.mjs"
+    "eval": "node eval/src/run.mjs",
+    "demo:rehearse": "node eval/src/rehearse-demo.mjs",
+    "test:recovery": "node eval/src/probe-recovery.mjs"
   },
   "devDependencies": {
     "fast-check": "^5.0.1",

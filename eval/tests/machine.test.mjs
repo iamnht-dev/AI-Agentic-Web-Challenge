@@ -153,10 +153,12 @@ test("each BatteryStatus code gives the power state Microsoft's documentation sa
   assert.deepEqual(Machine.powerFrom("3\r\n"), {power: "unknown", note: "Win32_Battery's BatteryStatus (3) does not say whether the machine is plugged in."});
   const {machine: onBattery} = await readWindows({"powershell.exe": "1\r\n"});
   assert.equal(onBattery.power, "on battery");
-  assert.equal(onBattery.timesReliable, true);
+  assert.equal(onBattery.timesReliable, false);
+  assert.deepEqual(onBattery.notes, ["The machine is on battery; power limits can affect inference times."]);
   const invalid = exited(1, {stderr: "Get-CimInstance : Invalid class \r\nAt line:1 char:2\r\n"});
   const {machine: failed} = await readWindows({"powershell.exe": invalid});
   assert.equal(failed.power, "unknown");
+  assert.equal(failed.timesReliable, false);
   assert.deepEqual(failed.notes, ["PowerShell failed to read Win32_Battery: exit 1: Get-CimInstance : Invalid class."]);
 });
 

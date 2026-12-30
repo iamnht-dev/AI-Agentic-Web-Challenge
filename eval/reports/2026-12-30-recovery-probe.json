@@ -1,0 +1,16 @@
+{
+  "kind": "fault-injection",
+  "source": {
+    "sha256": "be33c25264598a4cbf59c22df4f48a11dc0610b9fe6c791784d86a8b4a6a5e10",
+    "files": 36
+  },
+  "injected": {
+    "reply": "Mình chưa xác nhận được kết quả trong thời gian cho phép. Hãy kiểm tra trạng thái trên trang trước khi thử lại.",
+    "seconds": 1.29
+  },
+  "recovered": {
+    "reply": "Đơn hàng hiện tại là trống (version 0).",
+    "seconds": 47.3
+  },
+  "passed": true
+}

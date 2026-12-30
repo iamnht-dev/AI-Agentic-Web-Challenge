@@ -254,3 +254,35 @@ of `summary.md` name each example and question.
 pure parts, and drive the chat driver and the runner with stand-ins for the page, the clock,
 the servers and the machine, so they need no Chrome, GPU or `agentic-web/`. The browser runs
 are not part of `npm test`. To run only these tests: `node --test "eval/tests/**/*.test.mjs"`.
+
+
+## Source identity and timing conditions
+
+New runs record a SHA-256 fingerprint of NoKey's runtime JavaScript, including vendor files
+and uncommitted library changes. The harness checks served copies against that fingerprint
+before opening Chrome and again after the questions. Stale copies fail with instructions
+to run `npm run sync` and `npm run eval:prepare`. Do not edit served files during a run.
+The hash identifies the library, not the entire site, question corpus or GPU environment;
+keep the repository revision and configuration alongside it.
+
+Latency is marked comparable only if starting GPU load is known and at most 20 percent,
+and external power is confirmed. Battery or unknown-power runs still report scores and
+observed times, with an explicit timing warning. Earlier reports used only the GPU-load
+rule; do not interpret their battery-run `Times reliable: yes` as comparable latency.
+
+
+## Interrupted runs and dependent questions
+
+An interrupted run with recorded results keeps `results.json`, `steps.jsonl` and a summary
+marked **Incomplete run**. With `--report`, it is copied as `*-incomplete.md`. The command
+still exits with failure (or 130 for Ctrl+C); a partial result is not a completed pass.
+
+Both the driver's timeout and the runtime's explicit timeout warning invalidate the
+conversation. An independent next question reopens the site. A dependent follow-up is
+left unsent with a runtime-error explanation, rather than tested against a fresh, empty
+conversation. A timeout during a `before` setup message also leaves the actual question
+unsent. Such failures remain in the report and are not counted as successful responses.
+
+The scorer uses expected/forbidden text, money and language heuristics. Its `Correct`
+label is a repeatable proxy, not a human judgment of every sentence or translation.
+Review raw replies before making product-quality claims.

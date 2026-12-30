@@ -6,6 +6,7 @@
 // model's answer and what it sends back, a lookup's result or a guard's note, so WebLLM
 // reuses its cache. The generate function is given, so Node tests can play back a
 // scripted model in place of WebLLM.
+import { lookupReply } from "./lookup-reply.js";
 import { GivenValues } from "../grounding/given-values.js";
 import { Lookup } from "../grounding/lookup.js";
 import { AnswerReader } from "../prompt/answer-reader.js";
@@ -29,7 +30,7 @@ import { TurnClock } from "./turn-clock.js";
  *    and one runs only while a generation is left for the reply after it.
  * 3. Calls of the site's tools go to the Runtime, unless they all repeat calls made
  *    since the visitor's message: then the model gets their earlier results
- *    (Guards.repeatedResult()) under the reply grammar, and after another repeat in the
+ *    (Guards.repeatedResult()) with one chance to use indexed data, and after another repeat in the
  *    request, REPEATED_CALL_NOTE, still under the reply grammar.
  * 4. A reply goes through Guards.review(), after a "checking" progress event. Every
  *    reply the loop settles on, NoKey's own included, comes after such an event, and a
@@ -268,8 +269,7 @@ export class AnswerLoop {
 
   /**
    * Run a call of nokey_lookup, and give the model its result (Requirement 3.4). The
-   * step records the call's arguments, the names of the records it returned and the
-   * records, for the Evaluation_Harness.
+   * step records the call and returned records for the Evaluation_Harness.
    *
    * Only the grammar offers the lookup, so a call it did not offer, as from a scripted
    * model, gets LOOKUP_LIMIT_NOTE and the reply grammar, or UNCONFIRMED when no
@@ -306,30 +306,49 @@ export class AnswerLoop {
   }
 
   /**
-   * Take calls of the site's tools for the Runtime. Calls that all repeat calls made
-   * since the visitor's message do not go to the Runtime: the model gets their earlier
-   * results, as Guards.repeatedResult() writes them, under the reply grammar, so it
-   * replies from them; a repeat after that in the request, which only an answer outside
-   * the grammar can be, gets REPEATED_CALL_NOTE, still under the reply grammar.
-   * Calls with a code-like value that nobody gave, as GivenValues.invented() finds in
-   * the context's given words, get, once, GivenValues.note(), under the whole answer
-   * grammar, so the model asks the visitor for it; its next answer goes as it is.
+   * Take calls of the site's tools for the Runtime. Repeated calls never go back to
+   * the Runtime. A repeated read with indexed records gets one bounded lookup recovery;
+   * otherwise the model receives previous results under the reply grammar. Mixed batches
+   * containing previous calls are rejected with one retry. Exhausted budgets stop.
    *
-   * :param step: The generation, from generation().
    * :return: AGAIN, or the outcome.
    */
   calls({result, answer, entry}) {
     const messages = this.context.request.messages;
-    if (this.left >= 1 && MessageConverter.repeatsEarlierCall(messages, answer.calls)) {
+    if (MessageConverter.repeatsEarlierCall(messages, answer.calls)) {
+      if (this.left < 1) {
+        this.progress({phase: "checking"});
+        entry.guard = "repeated-call-limit";
+        entry.sent = Guards.UNCONFIRMED;
+        return {kind: "reply", text: Guards.UNCONFIRMED, replaced: true, raw: result.raw, usage: result.usage, error: null};
+      }
       const again = this.used.has("repeated-call");
       this.used.add("repeated-call");
       entry.guard = again ? "repeated-call-reply" : "repeated-call";
-      // Under the same grammar, the model called the same tool again after the earlier
-      // result in 10 of 11 turns (task 12.2), so the earlier result comes under the reply
-      // grammar at once, which saves that generation (task 12.3).
-      this.again(result.raw, again ? Guards.note(Guards.REPEATED_CALL_NOTE, this.context.visitor)
-        : Guards.repeatedResult(answer.calls, messages, this.context.visitor), "reply");
+      // Give indexed data one bounded chance to reach the lookup. Reuse the existing
+      // answer grammar: compiling another site-specific grammar can exhaust WebLLM.
+      // A second repeat, a broken lookup, or a short budget still forces a reply.
+      const indexedRead = answer.calls.some(call => this.session.index.lists().some(list => list.source === call.name));
+      const recover = !again && !this.lookupBroken && indexedRead && this.lookups.length < AnswerLoop.MAX_LOOKUPS && this.left >= 2;
+      const note = again ? Guards.note(Guards.REPEATED_CALL_NOTE, this.context.visitor)
+        : Guards.repeatedResult(answer.calls, messages, this.context.visitor);
+      const lists = recover ? `\n\n${Lookup.listsNote(this.session.index.lists())}\nDo not repeat the site call. Use nokey_lookup if filtering or ranking is needed, or reply from the result.` : "";
+      this.again(result.raw, note + lists, recover ? "answer" : "reply");
       this.progress({phase: "reading", afterTool: true});
+      return AnswerLoop.AGAIN;
+    }
+    // Reject mixed old/new proposals before forwarding any side effect.
+    const repeated = answer.calls.filter(call => MessageConverter.repeatsEarlierCall(messages, [call]));
+    if (repeated.length > 0) {
+      this.progress({phase: "checking"});
+      entry.guard = "partial-repeat";
+      if (this.used.has("partial-repeat") || this.left < 1) {
+        entry.sent = Guards.UNCONFIRMED;
+        return {kind: "reply", text: Guards.UNCONFIRMED, replaced: true, raw: result.raw, usage: result.usage, error: null};
+      }
+      this.used.add("partial-repeat");
+      const previous = JSON.stringify(repeated);
+      this.again(result.raw, Guards.note(`Nothing in this batch ran. These calls already ran: ${previous}. Propose only calls not already performed for this message, or reply from existing results.`, this.context.visitor), "answer");
       return AnswerLoop.AGAIN;
     }
     const invented = this.used.has("invented-value") || this.left < 1 || typeof this.context.given !== "string" ? []
@@ -356,6 +375,11 @@ export class AnswerLoop {
    */
   async reply({result, answer, entry}) {
     this.progress({phase: "checking"});
+    const records = this.context.chat === false ? null : lookupReply(this.session.options, this.lookups);
+    if (records !== null) {
+      entry.guard = "lookup-records"; entry.sent = records;
+      return {kind: "reply", text: records, replaced: true, records: true, raw: result.raw, usage: result.usage, error: null};
+    }
     const decision = Guards.review(AnswerReader.withoutEmoji(answer.text), {
       index: this.session.index,
       lookups: this.lookups,
@@ -443,7 +467,6 @@ export class AnswerLoop {
       }
     };
   }
-
   /**
    * Make the step of one generation, for NoKey.steps.
    *

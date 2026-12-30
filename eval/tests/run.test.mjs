@@ -215,12 +215,17 @@ test("a run that fails midway closes Chrome, stops the servers and keeps the res
     },
   });
   const out = printer();
-  assert.equal(await main([], {paths, out, use}), 1);
+  assert.equal(await main(["--report"], {paths, out, use}), 1);
   assert.deepEqual(events.slice(-3), ["ask in-2", "close", "stop"]);
   const folder = path.join(paths.results, runName(localIso(use.now())));
-  assert.deepEqual((await readdir(folder)).sort(), ["results.json", "steps.jsonl"]);
+  assert.deepEqual((await readdir(folder)).sort(), ["results.json", "steps.jsonl", "summary.md"]);
   const saved = JSON.parse(await readFile(path.join(folder, "results.json"), "utf8"));
   assert.deepEqual([saved.run.stoppedEarly, saved.results.map((result) => result.id)], ["Chrome went away.", ["in-1"]]);
+  const summary = await readFile(path.join(folder, "summary.md"), "utf8");
+  assert.match(summary, /\*\*Incomplete run\.\*\*/);
+  assert.match(summary, /Planned questions: 3/);
+  const report = await readFile(path.join(paths.reports, `${runName(localIso(use.now()))}-dev-incomplete.md`), "utf8");
+  assert.equal(report, summary);
   assert.ok(out.lines.includes("Run failed: Chrome went away."), out.lines.join("\n"));
 });
 
@@ -261,4 +266,14 @@ test("a run stops before any page opens on a taken port, before anything on a mi
   assert.equal(await main(["--site", "inn"], {paths, out: warned, use: old.use}), 1);
   assert.deepEqual(old.events.slice(-3), ["open inn", "close", "stop"]);
   assert.match(warned.lines.join("\n"), /has no NoKey\.examples, so its examples cannot be checked/);
+});
+
+
+test("local generation deadlines are counted as timeouts instead of successful unsure replies", () => {
+  const q = question("deadline");
+  const scored = resultOf("inn", q, replied("I could not confirm the result within the time limit.", {
+    seconds: 80, steps: [{input: [], kind: "error", guard: "turn-timeout"}],
+  }));
+  assert.equal(scored.timedOut, true);
+  assert.notEqual(scored.score, "Correct");
 });

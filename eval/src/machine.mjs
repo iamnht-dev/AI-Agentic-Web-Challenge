@@ -16,7 +16,8 @@
 //
 // A command that fails never stops the reading. Its value is null, or "unknown" for the power
 // state, and a note says why. The times count as reliable only when nvidia-smi measured a load
-// of at most 20 percent: an unknown load is no evidence that the GPU was free.
+// of at most 20 percent and external power is confirmed. Unknown power or load cannot
+// establish comparable timing conditions.
 //
 // Commands run through Machine.execute, without a shell. Tests pass their own runner and
 // platform, so they never start nvidia-smi, PowerShell or git, and pass on any machine.
@@ -101,19 +102,21 @@ export class Machine {
    *   - power: "plugged in", "on battery" or "unknown";
    *   - gpu: {name, loadPercent, temperatureC, memoryMB, memoryTotalMB, loadSamples}, as
    *     readGpu() returns it, or null when nvidia-smi gave no reading;
-   *   - timesReliable: true only when the GPU's load is known and at most MAX_LOAD_PERCENT;
+   *   - timesReliable: true only with known external power and GPU load at most MAX_LOAD_PERCENT;
    *   - notes: one sentence for each value it could not read, and for a load above the limit.
    */
   static async read({run = Machine.execute, platform = process.platform, samples = Machine.SAMPLES, gapMs = Machine.GAP_MS, cwd = Machine.ROOT} = {}) {
     const notes = [];
     const gpu = await Machine.readGpu(run, samples, gapMs, notes);
-    const timesReliable = Machine.timesReliable(gpu);
+    const gpuIdle = Machine.timesReliable(gpu);
     if (gpu !== null && gpu.loadPercent === null) {
       notes.push("nvidia-smi gave no load for the GPU.");
-    } else if (gpu !== null && !timesReliable) {
+    } else if (gpu !== null && !gpuIdle) {
       notes.push(`The GPU's load, ${gpu.loadPercent} %, is above ${Machine.MAX_LOAD_PERCENT} %.`);
     }
     const power = await Machine.readPower(run, platform, notes);
+    const timesReliable = gpuIdle && power === "plugged in";
+    if (power === "on battery") notes.push("The machine is on battery; power limits can affect inference times.");
     const commit = await Machine.readCommit(run, cwd, notes);
     return {commit, power, gpu, timesReliable, notes};
   }

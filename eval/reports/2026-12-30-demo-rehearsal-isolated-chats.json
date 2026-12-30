@@ -1,0 +1,228 @@
+{
+  "kind": "demo-rehearsal",
+  "source": {
+    "sha256": "90d596bf18a5feb3b1e2925d063fddf580b348b3830f67d263664c27b393161d",
+    "files": 36
+  },
+  "stages": [
+    {
+      "id": "group-cart",
+      "message": "A sườn bì chả for Minh, a vegetarian plate for Lan and 2 iced teas for Huy",
+      "passed": true,
+      "seconds": 18.91,
+      "reply": "Added to your order:\n\nMinh: 1 × Cơm tấm sườn bì chả (60.000 ₫)\nLan: 1 × Cơm tấm chay (40.000 ₫)\nHuy: 2 × Trà đá (6.000 ₫)\n\nSubtotal: 106.000 ₫.",
+      "state": {
+        "version": 1,
+        "lines": [
+          {
+            "id": "suon-bi-cha",
+            "name": "Cơm tấm sườn bì chả",
+            "person": "Minh",
+            "quantity": 1,
+            "lineTotal": "60.000 ₫"
+          },
+          {
+            "id": "chay",
+            "name": "Cơm tấm chay",
+            "person": "Lan",
+            "quantity": 1,
+            "lineTotal": "40.000 ₫"
+          },
+          {
+            "id": "tra-da",
+            "name": "Trà đá",
+            "person": "Huy",
+            "quantity": 2,
+            "lineTotal": "6.000 ₫"
+          }
+        ],
+        "people": [
+          {
+            "person": "Minh",
+            "subtotal": "60.000 ₫"
+          },
+          {
+            "person": "Lan",
+            "subtotal": "40.000 ₫"
+          },
+          {
+            "person": "Huy",
+            "subtotal": "6.000 ₫"
+          }
+        ],
+        "subtotal": "106.000 ₫"
+      },
+      "latestOrder": null
+    },
+    {
+      "id": "split-bill",
+      "message": "How much does each person pay?",
+      "passed": true,
+      "seconds": 8.4,
+      "reply": "Minh pays 60.000 ₫ for 1 × Cơm tấm sườn bì chả.\nLan pays 40.000 ₫ for 1 × Cơm tấm chay.\nHuy pays 6.000 ₫ for 2 × Trà đá.",
+      "state": {
+        "version": 1,
+        "lines": [
+          {
+            "id": "suon-bi-cha",
+            "name": "Cơm tấm sườn bì chả",
+            "person": "Minh",
+            "quantity": 1,
+            "lineTotal": "60.000 ₫"
+          },
+          {
+            "id": "chay",
+            "name": "Cơm tấm chay",
+            "person": "Lan",
+            "quantity": 1,
+            "lineTotal": "40.000 ₫"
+          },
+          {
+            "id": "tra-da",
+            "name": "Trà đá",
+            "person": "Huy",
+            "quantity": 2,
+            "lineTotal": "6.000 ₫"
+          }
+        ],
+        "people": [
+          {
+            "person": "Minh",
+            "subtotal": "60.000 ₫"
+          },
+          {
+            "person": "Lan",
+            "subtotal": "40.000 ₫"
+          },
+          {
+            "person": "Huy",
+            "subtotal": "6.000 ₫"
+          }
+        ],
+        "subtotal": "106.000 ₫"
+      },
+      "latestOrder": null
+    },
+    {
+      "id": "decline-review",
+      "message": "Place a demo pickup order for tomorrow at 12:00. My name is Linh.",
+      "passed": true,
+      "seconds": 35.37,
+      "reply": "The customer declined the order.",
+      "state": {
+        "version": 1,
+        "lines": [
+          {
+            "id": "suon-bi-cha",
+            "name": "Cơm tấm sườn bì chả",
+            "person": "Minh",
+            "quantity": 1,
+            "lineTotal": "60.000 ₫"
+          },
+          {
+            "id": "chay",
+            "name": "Cơm tấm chay",
+            "person": "Lan",
+            "quantity": 1,
+            "lineTotal": "40.000 ₫"
+          },
+          {
+            "id": "tra-da",
+            "name": "Trà đá",
+            "person": "Huy",
+            "quantity": 2,
+            "lineTotal": "6.000 ₫"
+          }
+        ],
+        "people": [
+          {
+            "person": "Minh",
+            "subtotal": "60.000 ₫"
+          },
+          {
+            "person": "Lan",
+            "subtotal": "40.000 ₫"
+          },
+          {
+            "person": "Huy",
+            "subtotal": "6.000 ₫"
+          }
+        ],
+        "subtotal": "106.000 ₫"
+      },
+      "latestOrder": null
+    },
+    {
+      "id": "confirm-review",
+      "message": "Place a demo pickup order for tomorrow at 12:00. My name is Linh.",
+      "passed": true,
+      "seconds": 54.72,
+      "reply": "The order for Linh has been placed. The order details are as follows:\n\nOrder:\n\nMinh: 1 × Cơm tấm sườn bì chả (60,000 ₫)\nLan: 1 × Cơm tấm chay (40,000 ₫)\nHuy: 2 × Trà đá (6,000 ₫)\n\nSubtotal: 106,000 ₫\nDelivery fee: 0 ₫\nTotal: 106,000 ₫",
+      "state": {
+        "version": 2,
+        "lines": [],
+        "people": [],
+        "subtotal": "0 ₫"
+      },
+      "latestOrder": {
+        "orderId": "DEMO-1798589951248",
+        "name": "Linh",
+        "fulfillment": "pickup",
+        "deliveryZone": "",
+        "address": "",
+        "destination": "Pickup at Cơm Tấm Cô Ba",
+        "day": "tomorrow",
+        "when": "tomorrow at 12:00",
+        "lines": [
+          {
+            "id": "suon-bi-cha",
+            "name": "Cơm tấm sườn bì chả",
+            "person": "Minh",
+            "quantity": 1,
+            "lineTotal": "60.000 ₫"
+          },
+          {
+            "id": "chay",
+            "name": "Cơm tấm chay",
+            "person": "Lan",
+            "quantity": 1,
+            "lineTotal": "40.000 ₫"
+          },
+          {
+            "id": "tra-da",
+            "name": "Trà đá",
+            "person": "Huy",
+            "quantity": 2,
+            "lineTotal": "6.000 ₫"
+          }
+        ],
+        "split": [
+          {
+            "person": "Minh",
+            "items": "60.000 ₫",
+            "deliveryShare": "0 ₫",
+            "total": "60.000 ₫"
+          },
+          {
+            "person": "Lan",
+            "items": "40.000 ₫",
+            "deliveryShare": "0 ₫",
+            "total": "40.000 ₫"
+          },
+          {
+            "person": "Huy",
+            "items": "6.000 ₫",
+            "deliveryShare": "0 ₫",
+            "total": "6.000 ₫"
+          }
+        ],
+        "subtotal": "106.000 ₫",
+        "deliveryFee": "0 ₫",
+        "total": "106.000 ₫"
+      }
+    }
+  ],
+  "confirmed": 1,
+  "declined": 1,
+  "passed": true
+}

@@ -253,3 +253,30 @@ test("a before message that times out leaves the question unsent", async () => {
   assert.deepEqual([turn.timedOut, turn.seconds, turn.reply, turn.steps], [true, 120, "", []]);
   assert.match(turn.runtimeError, /The earlier message "Hello" had no reply within 120 s, so the question was not sent\./);
 });
+
+
+test("runtime timeout warnings invalidate follow-ups and reopen for independent questions", async () => {
+  const warning = "⚠️ The agents did not finish within the 90 seconds each message gets. Try again.";
+  const {driver, page} = driverFor({answers: {Slow: {reply: warning, ms: 90000}}});
+  await driver.open(SITE);
+  const slow = await driver.ask({id: "slow", kind: "act", message: "Slow"});
+  assert.equal(slow.timedOut, true);
+  assert.equal(slow.seconds, 90);
+  const follow = await driver.ask({id: "follow", kind: "follow-up", message: "And the total?"});
+  assert.equal(follow.timedOut, true);
+  assert.match(follow.runtimeError, /Follow-up not sent/);
+  assert.deepEqual(page.sent, ["Slow"]);
+  const independent = await driver.ask({id: "next", kind: "rule", message: "Hours?"});
+  assert.equal(independent.timedOut, false);
+  assert.equal(independent.firstOfVisit, true);
+  assert.equal(page.calls.filter(call => call.startsWith("goto")).length, 2);
+});
+
+test("a runtime timeout in setup also leaves the actual question unsent", async () => {
+  const {driver, page} = driverFor({answers: {Setup: {reply: "⚠ The agents did not finish within the 90 seconds each message gets.", ms: 90000}}});
+  await driver.open(SITE);
+  const result = await driver.ask({id: "q", kind: "rank", before: ["Setup"], message: "And the total?"});
+  assert.equal(result.timedOut, true);
+  assert.match(result.runtimeError, /question was not sent/);
+  assert.deepEqual(page.sent, ["Setup"]);
+});

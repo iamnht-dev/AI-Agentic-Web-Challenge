@@ -252,6 +252,9 @@ function byCodePoint(a, b) {
  */
 function warnings(run) {
   const blocks = [];
+  if (isText(run.stoppedEarly)) {
+    blocks.push(`> **Incomplete run.** The run stopped early: ${inline(run.stoppedEarly)} Scores below describe only recorded results, not the full planned set.`);
+  }
   const overlaps = run.examplesOverlap;
   if (!Array.isArray(overlaps)) {
     blocks.push("> **Validity unknown.** The run records no check of NoKey's examples for question text (Requirement 1.5).");
@@ -266,7 +269,7 @@ function warnings(run) {
     ].join("\n"));
   }
   if (run.timesReliable !== true) {
-    blocks.push(`> **Times unreliable.** ${loadText(run.gpu)} Do not compare these times with other runs' (Requirement 8.10).`);
+    blocks.push(`> **Times unreliable.** ${timingText(run)} Do not compare these times with other runs' (Requirement 8.10).`);
   }
   if (Array.isArray(run.outsideRequests) && run.outsideRequests.length > 0) {
     const count = run.outsideRequests.length;
@@ -275,7 +278,14 @@ function warnings(run) {
   return blocks;
 }
 
-/** Why a run's times are unreliable, in one sentence, from the GPU's load at the start. */
+/** Conditions that prevent comparing latency with a plugged-in reference run. */
+function timingText(run) {
+  if (run.power === "on battery") return "The machine ran on battery; power limits can affect inference times.";
+  if (run.power !== "plugged in") return "External power was not confirmed; timing conditions are unknown.";
+  return loadText(run.gpu);
+}
+
+/** Why GPU conditions prevent comparing latency. */
 function loadText(gpu) {
   const load = gpu?.loadPercent;
   if (typeof load !== "number") {
@@ -290,12 +300,14 @@ function loadText(gpu) {
 function machineBlocks(run) {
   const items = [
     `- Started: ${known(run.startedAt)}`,
+    ...(Number.isInteger(run.plannedQuestions) ? [`- Planned questions: ${run.plannedQuestions}`] : []),
     `- NoKey version: ${isText(run.commit) ? inline(run.commit.slice(0, 7)) : "unknown"}`,
     `- Model: ${known(run.model)}`,
     `- Power: ${known(run.power)}`,
     `- GPU: ${gpuText(run.gpu)}`,
     `- Times reliable: ${run.timesReliable === true ? "yes" : "no"}`,
   ];
+  if (run.sourceSnapshot?.sha256) items.push(`- Library source SHA-256: ${inline(run.sourceSnapshot.sha256)} (${run.sourceSnapshot.files} files; includes working-tree changes)`);
   const notes = Array.isArray(run.machineNotes) ? run.machineNotes : [];
   if (notes.length > 0) {
     items.push("- Notes from reading the machine:", ...notes.map((note) => `  - ${inline(note)}`));

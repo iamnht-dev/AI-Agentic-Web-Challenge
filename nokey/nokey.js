@@ -16,10 +16,6 @@
 //   engine/    the device check, and loading, unloading and deleting the model
 //   prompt/    the runtime's messages as the model's prompt, and its answers read back
 //   protocol/  the answers as server-sent events, and the model's raw answers
-//   ui/        NoKey's state, download offer and settings, and the page's events
-//
-// The model is downloaded once, only after the visitor agrees, and kept in the
-// browser's cache. The visitor can delete it at any time.
 import { Responder } from "./src/core/responder.js";
 import { Router } from "./src/core/router.js";
 import { Session } from "./src/core/session.js";
@@ -41,9 +37,6 @@ export class NoKey {
    */
   static MODELS = MODELS;
 
-  /**
-   * Where the visitor's choice of model is kept in this browser.
-   */
   static #STORAGE_KEY = "nokey-model";
 
   /**
@@ -91,8 +84,19 @@ export class NoKey {
       NoKey.#error = message;
     },
     restart: () => NoKey.#restart(),
+    abandoned: (engine) => {
+      if (NoKey.#engine !== engine) return;
+      NoKey.#engine = null;
+      NoKey.#loading = null;
+      NoKey.#session.prime = null;
+      NoKey.#session.transcript = [];
+      NoKey.#session.cachedTokens = 0;
+      NoKey.#recovery = Loader.unload(engine);
+      Status.setState("error", "The model was stopped. Send a new message to restart it, or use the page controls.");
+    },
   });
   static #router = null;
+  static #recovery = null;
 
   /**
    * Where the model is: idle, unsupported, offer, declined, loading, warming, ready,
@@ -194,7 +198,16 @@ export class NoKey {
     }
     NoKey.#router = new Router({
       nativeFetch: window.fetch.bind(window),
-      respond: (init, receivedAt) => NoKey.#responder.chat(init, receivedAt),
+      respond: async (init, receivedAt) => {
+        const recovery = NoKey.#recovery;
+        if (recovery && !init?.signal?.aborted) {
+          await recovery;
+          if (NoKey.#recovery === recovery) {
+            try { await NoKey.#ready(false); NoKey.#recovery = null; } catch { /* Settings allow another try. */ }
+          }
+        }
+        return NoKey.#responder.chat(init, receivedAt);
+      },
     });
     window.fetch = (input, init) => NoKey.#router.fetch(input, init);
     // Reachable from the browser console, to see each step's timing.
@@ -417,6 +430,7 @@ export class NoKey {
    * Stop the model and forget its cache, before switching or deleting it.
    */
   static async #unload() {
+    NoKey.#recovery = null;
     const engine = NoKey.#engine;
     NoKey.#engine = null;
     NoKey.#loading = null;

@@ -406,6 +406,10 @@ export class ChatDriver {
       throw new Error("Open a site before asking a question.");
     }
     if (this.visit.stale) {
+      if (question.kind === "follow-up") {
+        return {reply: "", seconds: 0, timedOut: true, steps: [], pageText: "", firstOfVisit: false,
+          runtimeError: "Follow-up not sent: the previous turn timed out and its conversation is unavailable."};
+      }
       await this.open(this.site);
     }
     const confirm = question.kind === "act";
@@ -471,7 +475,7 @@ export class ChatDriver {
       if (now.review) {
         await (confirm ? this.page.click(this.chat.confirm) : this.page.decline());
       } else if (now.startedAt !== null && now.endedAt !== null && !now.busy) {
-        return {reply, seconds: seconds(now.endedAt - sentAt), timedOut: false, fromStep: before.steps};
+        return {reply, seconds: seconds(now.endedAt - sentAt), timedOut: /^⚠(?:\uFE0F)?\s*The agents did not finish within the \d+(?:\.\d+)? seconds each message gets\./u.test(reply), fromStep: before.steps};
       }
       const waited = this.clock.now() - started;
       if (waited >= turnMs) {

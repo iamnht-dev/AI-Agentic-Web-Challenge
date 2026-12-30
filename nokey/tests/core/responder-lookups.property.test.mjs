@@ -372,10 +372,10 @@ function play(script, index, history) {
       continue;
     }
     if (answer.kind === "calls") {
-      if (answer.repeat && history && left >= 1) {
-        mode = "reply"; // the earlier result, under the reply grammar at once (task 12.3)
-        used.add("repeated-call");
-        continue;
+      if (answer.repeat && history) {
+        if (left < 1) return end({kind: "reply", text: Guards.UNCONFIRMED});
+        mode = !used.has("repeated-call") && answer.calls.some(call => index.lists().some(list => list.source === call.name)) && left >= 2 ? "answer" : "reply";
+        used.add("repeated-call"); continue;
       }
       return end({kind: "calls", calls: answer.calls});
     }

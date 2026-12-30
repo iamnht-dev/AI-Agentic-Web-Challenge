@@ -8,6 +8,7 @@
 // Run: npm test, or node --test nokey/tests/core/responder.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
+import { AnswerLoop } from "../../src/core/answer-loop.js";
 import { Guards } from "../../src/core/guards.js";
 import { Session } from "../../src/core/session.js";
 import { GivenValues } from "../../src/grounding/given-values.js";
@@ -254,4 +255,99 @@ test("a reply repeating the last turn's for a new message gets one more try, and
   await ask(other, {messages: [{role: "system", content: "You take orders."}, {role: "user", content: "Add a plate."}], tools: TOOLS});
   assert.equal(quiet.runs.length, 2);
   assert.deepEqual(other.responder.session.lastReply, {visitor: question, reply: same});
+});
+
+
+test("drop-in tool data remains searchable after a repeated read, without another grammar", async () => {
+  const args = {list: "menu", filters: [{field: "category", op: "equals", value: "rice"}], sortBy: "", order: "smallest first", limit: 0};
+  const session = new Session();
+  session.index.add("website_get_restaurant_state", FACTS.result);
+  const model = scripted(call("website_get_restaurant_state", {}), lookup(args), reply("Cơm tấm chay; Cơm tấm sườn"));
+  const made = make(session, model);
+  const body = request(
+    {role: "user", content: "Which rice dishes do you have?"},
+    {role: "assistant", content: null, tool_calls: [{id: "read1", type: "function", function: {name: "website_get_restaurant_state", arguments: "{}"}}]},
+    {role: "tool", tool_call_id: "read1", content: JSON.stringify(FACTS.result)},
+  );
+  const chunks = await ask(made, body);
+  assert.ok(offersLookup(model.runs[1].schema));
+  assert.deepEqual(model.runs[1].schema, model.runs[0].schema, "reuse the compiled answer grammar");
+  assert.match(model.runs[1].messages.at(-1).content, /Do not repeat the site call/);
+  assert.deepEqual(made.responder.steps.map(step => step.kind), ["calls", "lookup", "reply"]);
+  assert.equal(pieces(chunks).join(""), "Cơm tấm chay; Cơm tấm sườn");
+  assert.doesNotMatch(JSON.stringify(chunks), /tool_calls|nokey_lookup/);
+});
+
+test("an exhausted generation budget never forwards a repeated write to the runtime", () => {
+  const args = {id: "chay", quantity: 2};
+  const body = request(
+    {role: "user", content: "Add two plates"},
+    {role: "assistant", content: null, tool_calls: [{id: "write1", type: "function", function: {name: "website_add_to_cart", arguments: JSON.stringify(args)}}]},
+    {role: "tool", tool_call_id: "write1", content: '{"ok":true}'},
+  );
+  const phases = [];
+  const loop = new AnswerLoop({session: new Session(), context: {request: body, messages: [], tools: [], visitor: "Add two plates"}, progress: detail => phases.push(detail.phase), stopped: () => false});
+  loop.generations = AnswerLoop.MAX_GENERATIONS;
+  const entry = {};
+  const outcome = loop.calls({result: {raw: call("website_add_to_cart", args)}, answer: {calls: [{name: "website_add_to_cart", arguments: args}]}, entry});
+  assert.equal(outcome.kind, "reply");
+  assert.equal(outcome.text, Guards.UNCONFIRMED);
+  assert.equal(entry.guard, "repeated-call-limit");
+  assert.deepEqual(phases, ["checking"]);
+});
+
+
+test("a second repeated read ends recovery and cannot loop through website tools", async () => {
+  const model = scripted(call("website_get_restaurant_state", {}), call("website_get_restaurant_state", {}), reply("Cơm tấm chay"));
+  const made = make(new Session(), model);
+  const chunks = await ask(made, request(
+    {role: "user", content: "Which dishes are available?"},
+    {role: "assistant", content: null, tool_calls: [{id: "read1", type: "function", function: {name: "website_get_restaurant_state", arguments: "{}"}}]},
+    {role: "tool", tool_call_id: "read1", content: JSON.stringify(FACTS.result)},
+  ));
+  assert.ok(offersLookup(model.runs[1].schema));
+  assert.deepEqual(model.runs[2].schema, ToolPrompt.replySchema());
+  assert.deepEqual(made.responder.steps.map(step => step.guard), ["repeated-call", "repeated-call-reply", null]);
+  assert.equal(pieces(chunks).join(""), "Cơm tấm chay");
+  assert.doesNotMatch(JSON.stringify(chunks), /tool_calls/);
+});
+
+
+test("a mixed batch cannot replay a previous write alongside a new write", async () => {
+  const old = {id: "chay", quantity: 1};
+  const fresh = {id: "suon", quantity: 1};
+  const mixed = JSON.stringify({plan: "add plates", next: "website_add_to_cart", tool_calls: [old, fresh].map(arguments_ => ({name: "website_add_to_cart", arguments: arguments_}))});
+  const model = scripted(mixed, call("website_add_to_cart", fresh));
+  const made = make(new Session(), model);
+  const chunks = await ask(made, request(
+    {role: "user", content: "Add chay and suon, one plate each"},
+    {role: "assistant", content: null, tool_calls: [{id: "old", type: "function", function: {name: "website_add_to_cart", arguments: JSON.stringify(old)}}]},
+    {role: "tool", tool_call_id: "old", content: '{"ok":true}'},
+  ));
+  assert.equal(made.responder.steps[0].guard, "partial-repeat");
+  assert.match(model.runs[1].messages.at(-1).content, /Nothing in this batch ran/);
+  const calls = chunks.flatMap(chunk => chunk.choices?.[0]?.delta?.tool_calls ?? []);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(JSON.parse(calls[0].function.arguments), fresh);
+});
+
+
+test("mixed repeated calls stop when retry or generation budget is spent", () => {
+  const old = {name: "website_add_to_cart", arguments: {id: "chay", quantity: 1}};
+  const fresh = {name: "website_add_to_cart", arguments: {id: "suon", quantity: 1}};
+  const body = request(
+    {role: "user", content: "Add chay and suon"},
+    {role: "assistant", content: null, tool_calls: [{id: "old", type: "function", function: {name: old.name, arguments: JSON.stringify(old.arguments)}}]},
+    {role: "tool", tool_call_id: "old", content: '{"ok":true}'},
+  );
+  for (const exhausted of [false, true]) {
+    const loop = new AnswerLoop({session: new Session(), context: {request: body, messages: [], tools: [], visitor: "Add chay and suon"}, progress: () => {}, stopped: () => false});
+    if (exhausted) loop.generations = AnswerLoop.MAX_GENERATIONS;
+    else loop.used.add("partial-repeat");
+    const entry = {};
+    const outcome = loop.calls({result: {raw: "proposal"}, answer: {calls: [old, fresh]}, entry});
+    assert.equal(outcome.kind, "reply");
+    assert.equal(outcome.text, Guards.UNCONFIRMED);
+    assert.equal(entry.guard, "partial-repeat");
+  }
 });

@@ -302,3 +302,12 @@ test("write() makes the folder, writes results.json and summary.md, and writes n
   await assert.rejects(Report.write(refused, {results: RESULTS}), TypeError);
   await assert.rejects(stat(refused), {code: "ENOENT"});
 });
+
+
+test("battery and unknown power are stated instead of blaming an idle GPU", () => {
+  for (const [power, reason] of [["on battery", "ran on battery"], ["unknown", "External power was not confirmed"]]) {
+    const summary = Report.summary({run: {...RUN, power, timesReliable: false}, results: RESULTS});
+    assert.ok(summary.includes(reason));
+    assert.ok(summary.includes("## Times (unreliable)"));
+  }
+});

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Cơm Tấm Cô Ba: Saigon broken rice for pickup or delivery. Chat with Cô Ba in any language, with an AI that runs on your own device: no key, nothing sent. A fictional demo restaurant.">
+    <meta name="description" content="Cơm Tấm Cô Ba: Saigon broken rice for pickup or delivery. Try an experimental AI that runs on your device without a provider API key. A fictional demo restaurant with simulated orders.">
     <meta name="theme-color" content="#b42318">
     <title>Cơm Tấm Cô Ba · Saigon broken rice · Chat in any language</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -32,15 +32,15 @@
         <div class="hero-text">
           <p class="eyebrow">Saigon broken rice · District 3</p>
           <h1 id="welcome">Charcoal-grilled pork chop, <span>the Saigon way.</span></h1>
-          <p class="hero-lead">Order for yourself or the whole group. Just tell Cô Ba what everyone wants, in any language, and she fills the order and splits the bill.</p>
+          <p class="hero-lead">Try building an order for yourself or the whole group with Cô Ba. Tell her what everyone wants, then check the cart and each person’s share before confirming.</p>
           <div class="hero-actions">
             <button type="button" class="btn btn-primary js-open-chat" aria-controls="assistant" aria-expanded="false">Order by chatting</button>
             <a class="btn btn-ghost" href="#menu">See the menu</a>
           </div>
           <ul class="hero-points" aria-label="Why chat with Cô Ba">
-            <li><strong>Any language</strong><span>Tiếng Việt, English, Français, 日本語…</span></li>
+            <li><strong>Multilingual</strong><span>Tiếng Việt, English, Français, 日本語…</span></li>
             <li><strong>Group orders</strong><span>One message, the bill split by person</span></li>
-            <li><strong>Private</strong><span>The AI runs on your device: no key, nothing sent</span></li>
+            <li><strong>Local model</strong><span>On-device inference without a provider API key</span></li>
           </ul>
         </div>
         <div class="hero-art" aria-hidden="true">
@@ -48,6 +48,8 @@
         </div>
       </section>
       <p id="demo-note" class="demo-note">Developer demo: Cơm Tấm Cô Ba is a fictional restaurant. Orders are simulated, with no payment, cooking or delivery.</p>
+
+      <p id="ai-quality-note" class="demo-note">Experimental assistant: answers can be wrong. Check the menu and cart details before confirming. You can also order directly with the page controls.</p>
 
       <div class="ordering-layout">
         <section id="menu" class="menu" aria-labelledby="menu-heading">
@@ -150,7 +152,7 @@
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </header>
-      <p id="chat-description" class="visually-hidden">Ask about our dishes, allergens and opening hours in any language, or tell Cô Ba what everyone in your group wants. She fills the order by person and places a demo order with the bill split for you.</p>
+      <p id="chat-description" class="visually-hidden">Try asking about dishes and opening hours, or tell Cô Ba what everyone in your group wants. Check the menu and cart details before confirming a simulated order.</p>
       <div id="nokey-mount" class="chat-nokey"></div>
       <p id="assistant-status" class="visually-hidden" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
       <div id="agent-app" class="chat-app">

@@ -1,12 +1,12 @@
 # NoKey: open agentic websites that work without an API key
 
-Every open agentic website needs a model to run its agents. Today a visitor has to bring
-their own API key, or the site has to pay for every message. Most visitors have no key,
-so most agentic websites only work for developers.
+An agentic website needs a model to run its agents. NoKey explores browser-local
+inference as an alternative to a visitor-supplied provider key or site-funded inference.
+It is experimental; the root README records measured quality and latency limits.
 
 NoKey runs the site's agents on an open model **in the visitor's own browser**, on their
-GPU with WebGPU. No key, no account, no server, no cost, and the conversation never leaves
-the device. The site's agent network and the
+GPU with WebGPU. Local inference needs no provider key, account or inference server. Model files are
+downloaded first; site tools and BYOK mode can still make network requests. The site's agent network and the
 [agentify-website](https://github.com/cognizant-ai-labs/agentic-web/tree/main/skills/agentify-website)
 runtime stay exactly as they are: to the runtime, NoKey is one more OpenAI-compatible router.
 
@@ -50,6 +50,7 @@ instead, as before.
 | Option | What it does |
 | --- | --- |
 | `mount` | An element or selector for NoKey's status line and download offer. A small floating panel when left out. |
+| `lookupReplies` | Optional `"records"`: after the front agent chooses to reply from one successful, non-empty lookup, show its exact record names and numeric values instead of generated prose. Default behavior is unchanged. Actions and toolbox replies continue normally; invalid, empty and multiple lookups use normal handling. This does not validate whether the model chose the right filters. |
 | `model` | The model to use when the visitor hasn't chosen one, from `NoKey.MODELS`. |
 | `prime` | The URL of the site's prime file: the system prompt and tools the runtime sends with a first message. NoKey has the model read them while the page loads, so the first answer doesn't wait. `com-tam_agentified/tests/nokey-prime.test.mjs` writes and checks Cô Ba's. |
 | `readAhead` | An async function that returns facts that don't change during a visit, as `{tool, note, result}`. The model reads them with the instructions, as if it had called that tool. |
@@ -336,3 +337,10 @@ Wrong, no Off_Topic, 70 percent Correct and half within 8 seconds. The
 
 Apache 2.0. `vendor/web-llm.js` is WebLLM 0.2.89 (Apache 2.0), unchanged; see
 [vendor/LICENSE-web-llm.txt](vendor/LICENSE-web-llm.txt).
+
+
+## Development status
+
+This is an experimental router. Structured output and record/money checks do not guarantee
+correct understanding or safe business actions. See the root README for measured failures
+and [CONTRIBUTING.md](../CONTRIBUTING.md) for regression and real-model evaluation guidance.

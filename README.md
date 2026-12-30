@@ -5,13 +5,16 @@ An entry for the [Open Agentic Web Challenge](https://cognizant-agenticweb.devpo
 **Live demo:** https://iamnht-dev.github.io/AI-Agentic-Web-Challenge/ (open it in Chrome or
 Edge on a computer)
 
-Every open agentic website needs a model to run its agents. Today the visitor brings their
-own API key, or the site pays for every message. Most visitors have no key, so most agentic
-websites only work for developers.
+An agentic website needs a model to run its agents. With a hosted model, the visitor
+supplies a provider key or the site funds inference. NoKey explores a third option:
+using the visitor's GPU for local inference.
+
+**Status: experimental.** The published quality and latency targets remain unmet.
+[Validation notes](docs/VALIDATION.md) separate code-level guarantees from model failures.
 
 **NoKey** runs a site's agents on an open model inside the visitor's browser, on their GPU,
-with WebGPU and [WebLLM](https://github.com/mlc-ai/web-llm). There is no key, no account, no
-server and no cost per message, and the conversation stays on the device. The site's agent
+with WebGPU and [WebLLM](https://github.com/mlc-ai/web-llm). Local inference needs no provider key, account or inference server. Model files are
+downloaded first; site tools and BYOK mode have their own network behavior. The site's agent
 network and the challenge's
 [agentify-website](https://github.com/cognizant-ai-labs/agentic-web/tree/main/skills/agentify-website)
 runtime stay unchanged: to the runtime, NoKey is one more OpenAI-compatible model router.
@@ -22,8 +25,8 @@ Cơm Tấm Cô Ba is a fictional Saigon broken rice restaurant, agentified with 
 runtime and running on NoKey. All data is synthetic, and orders are simulated: nothing is
 paid, cooked or delivered.
 
-- **Ask in any language.** The assistant answers in the language of each message, for
-  example Vietnamese, English, French or Japanese.
+- **Try multilingual requests.** Evaluated in Vietnamese, English, French and Japanese;
+  language and answer quality vary. See the measured results below.
 - **Order for a group in one message:** "A sườn bì chả for Minh, a vegetarian plate for Lan
   and 2 iced teas for Huy". The assistant fills the visible order, one line per person.
 - **Split the bill.** "How much does each of us pay?" gets each person's share, worked out
@@ -34,7 +37,7 @@ paid, cooked or delivered.
 - **Watch it work.** While the model works, the chat shows each step in words ("Reading
   your message", "Looking it up in the menu", "Checking the answer against the menu") and
   the model's own short plan as it writes it. The reply appears once NoKey has checked it,
-  typed out in short pieces.
+  typed out in short pieces; lookup record lists appear directly.
 
 ## Add NoKey to any agentic site
 
@@ -78,7 +81,7 @@ example sites: it changes only the manifest's router and adds the one script tag
 - **Tool calls under a grammar.** The model answers in JSON that a grammar enforces token
   by token: a short plan, then the name of the tool to call with its arguments, or a
   reply. For the agent the visitor talks to, the grammar is built from the request's own
-  tools, so every call names a real tool with valid arguments and ids. The site's other
+  tools, to constrain structure and tool names. The site still validates argument values and actions. The site's other
   agents share one fixed grammar, and NoKey keeps only their calls of the request's tools.
 - **Replies in the visitor's language.** NoKey tells each message's language from its
   script and common words, tags the message with it, and repeats the rule after each tool
@@ -97,8 +100,8 @@ example sites: it changes only the manifest's router and adds the one script tag
 
 ## How NoKey grounds its answers
 
-A 1.7B model reads a question well, but it filters, compares and ranks records badly, and
-it sometimes writes a wrong price. So the model says what to look up, and NoKey's code does
+A 1.7B model can misinterpret a question, filter or rank the wrong records, and write
+a wrong price. Grounding helps with data operations but does not guarantee understanding. So the model says what to look up, and NoKey's code does
 the filtering, the sorting and the checking. Nothing in it is written for a particular site
 or question, and the demo site answers no question with code of its own.
 
@@ -125,12 +128,23 @@ or question, and the demo site answers no question with code of its own.
     language instead: it could not confirm the answer, and the page shows the details.
 - **Other guards.** A reply that repeats the previous turn's reply for a new message, or
   only repeats the visitor's question, gets one retry with a note. A tool call that repeats
-  one already made for the same message gets the earlier result instead. A call with a
+  one already made for the same message is blocked. Mixed batches of old and new calls are
+  rejected before anything in the batch runs. A call with a
   short code, such as a booking code, that nobody gave the conversation gets one retry with
   a note. After the first generation, NoKey runs another only while one of 15 seconds fits
-  in the 80 seconds after the visitor's message, so the reply goes out inside the runtime's
-  90-second limit.
-- **Replies in pieces.** A checked reply goes to the runtime in short pieces, about 400
+  in the 80 seconds after the visitor's message, to leave room for the runtime's
+  90-second limit. This is an estimate for starting retries, not a hard bound on an
+  individual generation.
+- **Bounded generation.** An 80-second turn budget also limits a stalled generation or
+  engine-restart wait. An abandoned worker is retired and a timeout reply asks the visitor
+  to check the page state. The next message can reload the cached model; the old request
+  is never replayed automatically. Initial model startup is separate from this budget.
+- **Exact lookup presentation.** The restaurant opts into `lookupReplies: "records"`.
+  When the front agent chooses to reply after one successful non-empty lookup, NoKey shows
+  the actual names and numeric values, without generated paraphrases or artificial typing
+  delays. Choosing wrong filters can still produce a wrong answer. Site actions remain
+  available after a lookup, and toolbox-agent replies are unchanged.
+- **Replies in pieces.** Other checked replies go to the runtime in short pieces, about 400
   characters a second, so the chat types it out. Nothing reaches the page before the check.
 
 ## Measured results
@@ -210,8 +224,9 @@ used to tune NoKey.
   copy of the model.
 - The site works out every price, fee and share, and its confirmation dialog shows the real
   order before anything is placed.
-- The conformance check can't see a model in the browser, so it tests the page with a
-  visitor's key. It passes, with a warning that says so.
+- The stored conformance evidence uses mocked/BYOK inference rather than the browser's
+  local model. It does not validate local-model quality. The updated live deployment has
+  not been checked.
 - Calls between partner sites, and questions that hand off to a partner, are not tested.
 
 ## Repository layout
@@ -265,6 +280,8 @@ Open http://127.0.0.1:8080/ in Chrome or Edge, open the chat and choose a model.
 | `npm run build:network -- --check` | Checks that the demo's network files are up to date with its HOCON file and manifest |
 | `npm run serve` | Serves the demo site at http://127.0.0.1:8080/ |
 | `npm run eval:prepare` | Makes working copies of the three example sites with NoKey added |
+| `npm run demo:rehearse` | Rehearses group ordering, bill splitting, declining and confirming a simulated pickup order in Chrome |
+| `npm run test:recovery` | Fault-injects one stuck generation, then verifies that a new request can run on a recovered model |
 | `npm run eval` | Asks the question sets through each site's chat in Chrome, and scores the replies |
 
 The tests use the real runtime and the real page code with a scripted model, so they need
@@ -272,8 +289,38 @@ no GPU, no model and no Chrome. The deploy workflow runs `npm test` and
 `npm run sync:check` before it publishes the site. [eval/README.md](eval/README.md) explains
 how to prepare and run the evaluation, and its rules.
 
+## Contributing and portfolio
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains the development workflow and how to report a
+reproducible failure. [Architecture](docs/ARCHITECTURE.md) describes the boundaries between
+NoKey, WebLLM, the runtime and site actions. [Portfolio notes in Vietnamese](docs/PORTFOLIO.vi.md)
+help explain the project honestly in a CV or interview. [Validation notes](docs/VALIDATION.md)
+separate automatic checks, real-model experiments and the historical baseline.
+[Demo readiness](docs/DEMO-READINESS.md) gives the rehearsal inputs and recording preparation.
+
 ## License
 
 Apache License 2.0. `nokey/vendor/web-llm.js` is WebLLM 0.2.89 (Apache 2.0), unchanged. The
 browser runtime in `com-tam_agentified/runtime/` comes unchanged from the challenge's
 `agentify-website` skill, under its own Apache 2.0 license.
+
+
+## Follow-up after the published baseline
+
+The held-out report above remains the historical result for `5d9b9fd`, not a measurement
+of subsequent changes. Do not use it to claim the current implementation is more accurate.
+
+- A repeated site call is never forwarded again when its generation budget is exhausted.
+  Mixed batches containing an earlier call are rejected before any member runs.
+- After a repeated call whose source supplied indexed records, NoKey allows one bounded
+  chance to use `nokey_lookup`, provided the lookup and time budgets permit it. A second
+  repetition forces a reply. Calls with no indexed source keep the previous reply path.
+- Recovery reuses the existing answer grammar rather than compiling a new schema. It does
+  not increase the maximum generations or lookups, but may use an additional generation;
+  development measurements and their failures are recorded in
+  [validation notes](docs/VALIDATION.md). They do not establish a quality or speed gain.
+
+Node regression tests cover these paths using scripted models, without WebGPU. They prove
+control flow, not model accuracy. Evaluate changes on the dev set first. The old held-out
+set has now been inspected; use a new independently prepared set for a fresh held-out claim.
+The original quality and 8-second targets remain unmet; tasks 12.2 and 12.3 are open.

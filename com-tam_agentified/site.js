@@ -384,6 +384,7 @@ if (typeof window !== "undefined") {
   ChatPanel.start();
   NoKey.install({
     mount: "#nokey-mount",
+    lookupReplies: "records",
     prime: new URL("./nokey-prime.json", import.meta.url).href,
     // The menu and the restaurant's facts do not change during a visit, so the model
     // reads them while the page loads. The order is left out: it changes.
